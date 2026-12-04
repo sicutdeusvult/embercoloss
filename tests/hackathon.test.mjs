@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { demoEnvironment, cleanEnvironment } from '../scripts/demo-env.mjs';
+import * as P from '../solana/parity-core.mjs';
+import * as B from '../solana/basis-core.mjs';
+test('demo environment retains no application credentials',()=>{assert.deepEqual(cleanEnvironment({PATH:'/bin',COINGECKO_API_KEY:'synthetic',SOLANA_PLATFORM_KEYPAIR:'synthetic',NODE_OPTIONS:'synthetic',EMBER_RINGS_SEED:'synthetic'}),{PATH:'/bin'});const d=demoEnvironment(process.cwd(),'4173');assert.equal(d.EMBER_NO_ENV_FILE,'1');assert.equal(d.SOLANA_READ_ONLY,'1');assert.equal(d.SOLANA_KEEPER_ENABLED,'0');assert.equal(d.SOLANA_PLATFORM_KEYPAIR,'');assert.equal(d.EMBER_RINGS_LIVE,'0');assert.equal(d.HOST,'127.0.0.1');assert.throws(()=>demoEnvironment(process.cwd(),'bad'));});
+test('Parity tour math uses original implementation',()=>{const share=P.sharePrice(99.5,1),p=P.premiumBps(share,100),i=P.buyImpactBps(1000,{buySideUsd:500000});assert.equal(share,99.5);assert.ok(Math.abs(p+50)<1e-8);assert.equal(i,20);assert.ok(Math.abs(P.effectivePremiumBps(p,i)+30.1)<1e-8);});
+test('Basis tour math uses original implementation',()=>{assert.ok(Math.abs(B.basisBps(100.2,100)-20)<1e-8);assert.ok(Math.abs(B.carry({side:'long',usd:1000,fundingPerHour:.00005}).perDayUsd+1.2)<1e-8);const liq=B.liqPrice({side:'long',entry:100,base:10,collateralUsd:250,maintRatio:.005});assert.ok(liq>75&&liq<76);const a=B.liqRisk({side:'long',mark:100,liq,sigmaDay:.03,days:1}),b=B.liqRisk({side:'long',mark:100,liq,sigmaDay:.03,days:30});assert.ok(a.touchProb<b.touchProb);});

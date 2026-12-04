@@ -1,0 +1,27 @@
+[package]
+name = "friends-vault"
+version = "0.1.0"
+edition = "2021"
+description = "Ember Friends vault: 666 Metaplex Core NFTs, each the deed to 1,500,000 $FRIEND locked in the vault. Stake 1,562,500 (1,500,000 land after the coin's 4% toll) and a random Friend walks out of the escrow to you; hand a Friend back and its 1,500,000 walk out to you; reroll a Friend for another random one. Nothing is ever minted or burned after launch: every Friend is either in a wallet (backed) or in the escrow (available)."
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "friends_vault"
+
+[features]
+no-entrypoint = []
+
+[dependencies]
+solana-program = "2.3"
+spl-token-2022 = { version = "6.0", features = ["no-entrypoint"] }
+
+[dev-dependencies]
+solana-program-test = "2.3"
+solana-sdk = "2.3"
+spl-associated-token-account = { version = "6.0", features = ["no-entrypoint"] }
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1

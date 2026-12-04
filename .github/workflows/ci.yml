@@ -1,0 +1,54 @@
+name: Source and local review
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run release:check
+      - run: npm run check:source
+      - run: npm run test:offline
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Local fixtures and integration smoke
+        run: |
+          npm run parity:smoke
+          npm run basis:smoke
+      - name: Basic demo smoke
+        shell: bash
+        run: |
+          node scripts/local-server.mjs > /tmp/ember-demo.log 2>&1 &
+          demo_pid=$!
+          trap 'kill "$demo_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4173/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          npm run test:local
+      - name: Combined fixture demo smoke
+        shell: bash
+        run: |
+          node scripts/hackathon-fixtures.mjs --port 4181 > /tmp/ember-fixtures.log 2>&1 &
+          demo_pid=$!
+          trap 'kill "$demo_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4181/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          SMOKE_BASE_URL=http://127.0.0.1:4181 npm run test:fixtures

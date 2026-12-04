@@ -1,0 +1,30 @@
+{
+  "name": "ember-paybox-plugin",
+  "version": "1.5.0",
+  "private": true,
+  "description": "Ember (embercurve.fun) for PayBox agents: read the launchpad, trade any coin, launch a coin on any pair. One MCP server, one plugin.mjs.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "preflight": "node scripts/preflight.mjs",
+    "conformance": "node scripts/conformance.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "dryrun": "node scripts/dryrun.mjs",
+    "test": "npm run typecheck && npm run build && npm run preflight && npm run smoke",
+    "dev": "node --experimental-strip-types src/plugin.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.0.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.2",
+    "ajv": "8.20.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

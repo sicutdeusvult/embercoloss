@@ -1,0 +1,203 @@
+/* ⚖️ Parity. One drawing rule: everything is measured from par, so everything is drawn from a centre line. The rail carries the whole
+   board on it, every row and every pool repeats it as a gauge, the ticket puts the buyer's cap on the same axis, the history runs
+   around it. Par is gold; cheaper than the share is the site's teal (--up), dearer is its coral (--down); what the desk will not buy
+   is grey. Colors, type and radii come from the site's tokens, so the three looks and both themes carry it. Loaded by main.tsx. */
+.pty { --par: var(--gold); --under: var(--up); --over: var(--down); --quiet: color-mix(in srgb, var(--mut) 55%, transparent); font-variant-numeric: tabular-nums; }
+.pty .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pty-heading { align-items: flex-end; margin-bottom: 14px; }
+.pty-heading p { max-width: 62ch; }
+.pty-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 20px; }
+.pty-tabs a { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 9px; color: var(--mut); font-weight: 600; font-size: 13.5px; }
+.pty-tabs a:hover { color: var(--ink); }
+.pty-tabs a.on { color: var(--ink); background: var(--sur3); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* which session the market is in: a lamp and a word */
+.pty-session { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; font-weight: 600; font-size: 13px; color: var(--ink); background: var(--sur2); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+.pty-session i { width: 8px; height: 8px; border-radius: 50%; background: var(--quiet); }
+.pty-session.s-regular i { background: var(--under); box-shadow: 0 0 0 4px color-mix(in srgb, var(--under) 22%, transparent); }
+.pty-session.s-pre i, .pty-session.s-post i, .pty-session.s-overnight i { background: var(--par); }
+.pty-session small { color: var(--mut); font-weight: 500; }
+.pty-note { margin: 0 0 16px; padding: 11px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; color: var(--ink2); background: color-mix(in srgb, var(--par) 9%, var(--sur)); box-shadow: inset 3px 0 0 var(--par); max-width: 96ch; }
+.pty-note.warn { background: color-mix(in srgb, var(--over) 9%, var(--sur)); box-shadow: inset 3px 0 0 var(--over); }
+
+/* the rail */
+.pty-rail { position: relative; margin: 4px 0 2px; }
+.pty-rail svg { display: block; overflow: visible; }
+.pty-rail .axis { stroke: var(--line2); stroke-width: 1; }
+.pty-rail .tick { stroke: var(--line2); stroke-width: 1; }
+.pty-rail line.par { stroke: var(--par); stroke-width: 1.5; }
+.pty-rail text { fill: var(--mut); font-size: 11.5px; font-weight: 500; }
+.pty-rail text.par { fill: var(--gold-ink, var(--par)); font-weight: 700; }
+.pty-rail text.mark { fill: var(--ink2); font-size: 12px; font-weight: 650; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.pty-rail text.callout { fill: var(--ink); font-size: 12.5px; font-weight: 700; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.pty-rail .dot { cursor: pointer; stroke-width: 1.5; transition: transform .7s cubic-bezier(.2, .7, .2, 1), opacity .2s; }
+.pty-rail .dot.d-under { fill: var(--under); stroke: var(--under); }
+.pty-rail .dot.d-over { fill: var(--over); stroke: var(--over); }
+.pty-rail .dot.d-par { fill: var(--par); stroke: var(--par); }
+.pty-rail .dot.l-caution { fill: color-mix(in srgb, var(--bg) 82%, transparent); }
+.pty-rail .dot.l-avoid { fill: var(--quiet); stroke: transparent; opacity: .55; }
+.pty-rail .dot.hot { stroke: var(--ink); stroke-width: 2.5; opacity: 1; }
+.pty-rail-ends { display: flex; justify-content: space-between; gap: 16px; font-size: 12.5px; color: var(--mut); margin-top: 2px; }
+.pty-rail-ends span:first-child { color: color-mix(in srgb, var(--under) 70%, var(--mut)); }
+.pty-rail-ends span:last-child { color: color-mix(in srgb, var(--over) 70%, var(--mut)); text-align: right; }
+.pty-rail-ends em { font-style: normal; color: var(--mut); margin: 0 8px; }
+.pty-standing { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 14px 0 18px; font-size: 14px; color: var(--ink2); }
+.pty-standing span:first-child { color: var(--ink); font-weight: 600; }
+
+/* the filters */
+.pty-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 12px; }
+.pty-search input, .pty-add input, .pty-amount input, .pty-field select, .pty-sort select { height: 38px; padding: 0 12px; border-radius: 10px; border: 0; background: var(--sur2); color: var(--ink); font: inherit; font-size: 14px; box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+.pty-search input { width: min(300px, 78vw); }
+.pty-search input:focus-visible, .pty-add input:focus-visible, .pty-amount input:focus-visible, .pty-field select:focus-visible, .pty-sort select:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.pty-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pty-chips .chip-sm { height: 32px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pty-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--ink2); cursor: pointer; }
+.pty-check input { width: 16px; height: 16px; accent-color: var(--orange); }
+.pty-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--mut); margin-left: auto; }
+
+/* the tables */
+.pty-table-wrap { overflow-x: auto; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); background: var(--sur); }
+.pty-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pty-table th, .pty-table td { padding: 10px 14px; text-align: left; vertical-align: middle; white-space: nowrap; }
+.pty-table thead th { font-size: 12.5px; font-weight: 600; color: var(--mut); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--sur2) 60%, transparent); position: sticky; top: 0; }
+.pty-table tbody tr { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); cursor: pointer; }
+.pty-table.pools tbody tr, .pty-table.venues tbody tr, .pty-table.mine tbody tr { cursor: default; }
+.pty-table tbody tr:first-child { border-top: 0; }
+.pty-table tbody tr:hover, .pty-table tbody tr.hot { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.pty-table tbody tr.l-avoid > *, .pty-table tbody tr.out > * { opacity: .6; }
+.pty-table tbody th { font-weight: 400; }
+.pty-table .num { text-align: right; }
+.pty-table td small, .pty-table th small { display: block; font-size: 12px; color: var(--mut); font-weight: 400; margin-top: 1px; }
+.pty-table td b { font-weight: 650; }
+.pty-tok { display: inline-flex; align-items: center; gap: 10px; color: inherit; min-width: 0; }
+.pty-tok b { font-weight: 700; font-size: 14.5px; }
+.pty-tok small { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; }
+.pty-tok small i { font-style: normal; margin-left: 7px; padding: 1px 6px; border-radius: 6px; background: var(--sur3); color: var(--ink2); font-size: 11px; }
+.pty-table .c-gap { min-width: 208px; }
+.pty-why { display: inline-block !important; margin: 0 0 0 8px !important; }
+/* "at least": the depth of a token whose deepest pool alone is counted so far is a floor */
+.pty-floor { margin-right: 3px; color: var(--mut); text-decoration: none; cursor: help; font-weight: 400; }
+.pty-empty { padding: 26px 14px; text-align: center; color: var(--mut); font-size: 14px; }
+
+/* the gauge: a bar from the centre */
+.pty-gauge { position: relative; display: inline-block; width: 104px; height: 10px; vertical-align: middle; margin-right: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.pty-gauge.wide { display: block; width: 100%; height: 12px; margin: 8px 0; }
+.pty-gauge .bar { position: absolute; top: 0; bottom: 0; border-radius: 5px; min-width: 2px; transition: width .5s ease; }
+.pty-gauge.g-under .bar { background: var(--under); border-radius: 5px 0 0 5px; }
+.pty-gauge.g-over .bar { background: var(--over); border-radius: 0 5px 5px 0; }
+.pty-gauge.clipped.g-under .bar { box-shadow: -3px 0 0 color-mix(in srgb, var(--under) 45%, transparent); }
+.pty-gauge.clipped.g-over .bar { box-shadow: 3px 0 0 color-mix(in srgb, var(--over) 45%, transparent); }
+.pty-gauge .par { position: absolute; left: calc(50% - 1px); top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--par); }
+.pty-gauge .cap { position: absolute; top: -5px; bottom: -5px; width: 0; border-left: 2px dashed var(--ink); opacity: .75; }
+.pty-gap { font-weight: 700; }
+.pty-gap.g-under { color: var(--under); } .pty-gap.g-over { color: var(--over); } .pty-gap.g-par { color: var(--par); } .pty-gap.g-none { color: var(--mut); font-weight: 500; }
+.pty-level { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; }
+.pty-level.l-ok { color: var(--under); background: color-mix(in srgb, var(--under) 14%, transparent); }
+.pty-level.l-caution { color: var(--gold-ink, var(--par)); background: color-mix(in srgb, var(--par) 20%, transparent); }
+.pty-level.l-avoid { color: var(--mut); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+/* reasons, in words */
+.pty-flags { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pty-flags li { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: baseline; font-size: 13.5px; line-height: 1.4; padding-left: 12px; box-shadow: inset 3px 0 0 var(--over); }
+.pty-flags li.f-warn { box-shadow: inset 3px 0 0 var(--par); } .pty-flags li.f-info { box-shadow: inset 3px 0 0 var(--line2); }
+.pty-flags b { font-weight: 650; white-space: nowrap; } .pty-flags span { color: var(--ink2); white-space: normal; }
+.pty-clear { margin: 0; font-size: 13.5px; color: var(--under); font-weight: 600; }
+.pty-quiet { margin: 0; padding: 14px 0; color: var(--mut); font-size: 14px; } .pty-quiet.bad { color: var(--over); }
+.pty-fine { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--mut); max-width: 90ch; }
+.pty-credit { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; margin: 14px 0 0; font-size: 12.5px; color: var(--mut); }
+.pty-credit a { color: var(--ink); font-weight: 650; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--under) 70%, transparent); text-underline-offset: 3px; }
+.pty-credit .pty-age { margin-left: auto; }
+.pty-credit.fixture { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--par) 14%, transparent); color: var(--ink2); } .pty-credit.fixture b { color: var(--ink); }
+
+/* nothing to show, and why */
+.pty-off { max-width: 62ch; padding: 30px 0 10px; }
+.pty-off h2 { font: 650 24px/1.2 var(--disp); letter-spacing: -.02em; margin: 0 0 10px; }
+.pty-off p, .pty-off li { color: var(--ink2); font-size: 15px; line-height: 1.55; } .pty-off ol { padding-left: 20px; margin: 12px 0; } .pty-off .btn { margin-top: 10px; }
+.pty-loading { display: grid; gap: 14px; }
+
+/* one token */
+.pty-back { display: inline-block; margin: 6px 0 14px; font-size: 13.5px; font-weight: 600; color: var(--mut); } .pty-back:hover { color: var(--ink); }
+.pty-back::before { content: '‹ '; }
+.pty-id { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.pty-id h1 { font: 650 clamp(30px, 3.4vw, 44px)/1 var(--disp); letter-spacing: -.035em; margin: 0; } .pty-id p { margin: 5px 0 0; color: var(--mut); font-size: 14.5px; } .pty-id .pty-session { margin-left: auto; }
+.pty-facts { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 0; border-radius: 16px; background: var(--sur); box-shadow: inset 0 0 0 1px var(--line); }
+.pty-facts > div { padding: 16px 18px; min-width: 0; border-left: 1px solid var(--line); } .pty-facts > div:first-child { border-left: 0; }
+.pty-facts span { display: block; font-size: 13px; color: var(--mut); }
+.pty-facts > div > b { display: block; font: 650 30px/1.15 var(--disp); letter-spacing: -.03em; margin-top: 4px; }
+.pty-facts small { display: block; margin-top: 5px; font-size: 12.5px; line-height: 1.45; color: var(--mut); }
+.pty-standing-row { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; margin: 16px 0 6px; }
+.pty-cols { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 28px; align-items: start; margin-top: 18px; }
+.pty-sec { margin: 0 0 30px; } .pty-sec h2 { font: 650 19px/1.25 var(--disp); letter-spacing: -.015em; margin: 0 0 4px; } .pty-sec-note { margin: 0 0 12px; font-size: 13.5px; color: var(--mut); max-width: 78ch; line-height: 1.45; } .pty-sec h2 + .pty-table-wrap, .pty-sec h2 + figure, .pty-sec h2 + ul, .pty-sec h2 + dl, .pty-sec h2 + p { margin-top: 12px; }
+.pty-chart { margin: 0; } .pty-chart svg { display: block; width: 100%; height: 132px; border-radius: 12px; background: var(--sur); box-shadow: inset 0 0 0 1px var(--line); }
+.pty-chart path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; } .pty-chart path.under { stroke: var(--under); } .pty-chart path.over { stroke: var(--over); } .pty-chart path.price { stroke: var(--ink); }
+.pty-chart line.par { stroke: var(--par); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.pty-chart figcaption { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: 12px; color: var(--mut); }
+.pty-trades, .pty-sibs { list-style: none; margin: 0; padding: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); background: var(--sur); }
+.pty-trades li, .pty-sibs li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 14px; font-size: 14px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); } .pty-trades li:first-child, .pty-sibs li:first-child { border-top: 0; }
+.pty-trades li b { width: 56px; } .pty-trades li.buy b { color: var(--under); } .pty-trades li.sell b { color: var(--over); } .pty-trades li a { margin-left: auto; color: var(--mut); font-size: 12.5px; }
+.pty-sibs li b { min-width: 76px; } .pty-sibs li > span { color: var(--mut); min-width: 70px; } .pty-sibs li em { font-style: normal; color: var(--mut); font-size: 12.5px; } .pty-sibs li a { margin-left: auto; font-weight: 600; font-size: 13px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } .pty-sibs li.self { background: color-mix(in srgb, var(--par) 7%, transparent); }
+.pty-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 22px; margin: 0; }
+.pty-kv dt { font-size: 12.5px; color: var(--mut); } .pty-kv dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; } .pty-kv dd small { display: block; font-size: 12px; font-weight: 400; color: var(--mut); margin-top: 1px; } .pty-kv a { text-decoration: underline; text-underline-offset: 3px; }
+
+/* the ticket */
+.pty-ticket { position: sticky; top: 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px; border-radius: 18px; background: var(--sur); box-shadow: inset 0 0 0 1px var(--line2); min-width: 0; }
+.pty-ticket > *, .pty-field > *, .pty-window-form > * { min-width: 0; }
+.pty-ticket .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; } .pty-ticket .tabs button { height: 34px; }
+.pty-field { display: grid; gap: 6px; } .pty-field > span { font-size: 13px; font-weight: 600; color: var(--ink2); } .pty-field small { font-size: 12px; line-height: 1.45; color: var(--mut); }
+.pty-amount { display: flex; align-items: center; gap: 8px; min-width: 0; } .pty-amount input { flex: 1 1 0; width: 0; height: 46px; font: 650 20px/1 var(--disp); } .pty-amount input[aria-invalid=true] { box-shadow: inset 0 0 0 1px var(--over); } .pty-amount em { font-style: normal; font-weight: 600; color: var(--mut); padding: 0 6px; }
+.pty-amount .seg2 { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--sur2); } .pty-amount .seg2 button { height: 30px; padding: 0 11px; border-radius: 8px; font-weight: 650; font-size: 13px; color: var(--mut); } .pty-amount .seg2 button.on { color: var(--ink); background: var(--sur3); }
+.pty-quote dl { margin: 0; display: grid; gap: 5px; } .pty-quote dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; } .pty-quote dt { color: var(--mut); } .pty-quote dd { margin: 0; font-weight: 600; }
+.pty-quote dl > div.sum { margin-top: 3px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 14.5px; } .pty-quote dl > div.sum dt { color: var(--ink); font-weight: 600; }
+.pty-result { padding: 12px 13px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; display: grid; gap: 6px; } .pty-result > b { font-size: 14.5px; } .pty-result p { margin: 0; color: var(--ink2); } .pty-result small { color: var(--mut); font-size: 12px; } .pty-result a { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.pty-result.yes { background: color-mix(in srgb, var(--under) 10%, var(--sur2)); } .pty-result.no { background: color-mix(in srgb, var(--over) 9%, var(--sur2)); }
+.pty-ladder table { width: 100%; border-collapse: collapse; font-size: 13px; } .pty-ladder th, .pty-ladder td { padding: 5px 0; text-align: left; font-weight: 400; } .pty-ladder thead th { color: var(--mut); font-size: 12px; border-bottom: 1px solid var(--line); } .pty-ladder .num { text-align: right; } .pty-ladder tbody th { font-weight: 600; }
+.pty-ticket .pty-fine { margin: 0; }
+
+/* the Discount Window, tried on the board */
+.pty-window { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 22px 34px; align-items: start; }
+.pty-window-copy { grid-column: 1 / -1; max-width: 86ch; } .pty-window-copy h2, .pty-method h2 { font: 650 24px/1.2 var(--disp); letter-spacing: -.02em; margin: 0 0 10px; } .pty-window-copy p { margin: 0 0 8px; color: var(--ink2); font-size: 15px; line-height: 1.55; } .pty-window-copy a { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.pty-window-form { display: grid; gap: 16px; } .pty-add { display: flex; gap: 8px; margin-top: 6px; } .pty-add input { flex: 1; }
+.pty-window-sum { margin: 0 0 12px; font-size: 14.5px; line-height: 1.5; color: var(--ink2); } .pty-window-sum b { color: var(--ink); }
+.pty-decisions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pty-decisions li { display: grid; grid-template-columns: minmax(0, 212px) 1fr; gap: 6px 14px; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--sur); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--quiet); }
+.pty-decisions li.open { box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--under); }
+.pty-decisions .who b { display: block; font-size: 15px; } .pty-decisions .who span { font-size: 12.5px; color: var(--mut); } .pty-decisions li.open .who span { color: var(--under); font-weight: 600; }
+.pty-decisions .how > span { font-size: 13px; color: var(--mut); } .pty-decisions .pty-flags { grid-column: 1 / -1; gap: 4px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); } .pty-decisions .pty-flags li { box-shadow: none; padding-left: 0; font-size: 13px; }
+.pty-window .pty-credit, .pty-method .pty-credit { grid-column: 1 / -1; }
+.pty-method { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px 40px; align-items: start; }
+.pty-method-text dl { margin: 0; display: grid; gap: 14px; } .pty-method-text dt { font-weight: 650; font-size: 15px; } .pty-method-text dd { margin: 3px 0 0; color: var(--ink2); font-size: 14.5px; line-height: 1.55; max-width: 70ch; }
+.pty-method-live .pty-kv { grid-template-columns: 1fr 1fr; }
+.pty-mine .pty-level { margin-left: 8px; }
+
+.pty-main, .pty-window > *, .pty-method > * { min-width: 0; }
+@media (max-width: 1020px) { .pty-cols { grid-template-columns: minmax(0, 1fr); } .pty-ticket { position: static; order: -1; } .pty-window, .pty-method { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .pty-table .c-ref, .pty-table .c-depth, .pty-table .c-vol { display: none; } .pty-table th, .pty-table td { padding: 9px 10px; } .pty-table .c-gap { min-width: 0; } .pty-gauge { width: 54px; margin-right: 7px; } .pty-tok small { max-width: 15ch; } .pty-why { display: none !important; }
+  .pty-facts { grid-template-columns: 1fr; } .pty-facts > div { border-left: 0; border-top: 1px solid var(--line); } .pty-facts > div:first-child { border-top: 0; } .pty-facts > div > b { font-size: 26px; }
+  .pty-id { flex-wrap: wrap; } .pty-id .pty-session { margin-left: 0; } .pty-sort { margin-left: 0; } .pty-standing-row { grid-template-columns: 1fr; } .pty-decisions li { grid-template-columns: 1fr; } .pty-credit .pty-age { margin-left: 0; } .pty-method-live .pty-kv { grid-template-columns: 1fr; }
+  .pty-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .pty-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; } .pty-tabs a { flex: none; }
+  .pty-flags li { grid-template-columns: minmax(0, 1fr); } .pty-flags b { white-space: normal; }
+  .pty-kv { grid-template-columns: 1fr 1fr; } .pty-trades li, .pty-sibs li { font-size: 13.5px; gap: 4px 10px; }
+}
+@media (max-width: 560px) { .pty-table .c-share { display: none; } .pty-table.pools th:nth-child(4), .pty-table.pools td:nth-child(4), .pty-table.mine th:nth-child(4), .pty-table.mine td:nth-child(4) { display: none; } .pty-gauge { width: 64px; } }
+/* 🪟 The Discount Window outside the Parity page: its picker in the studio and its card on a coin's page. Both sit in the host's own card and
+   borrow the desk's axis, so a creator and a holder read the same picture the desk draws. */
+.pty-studio .pty-field select { width: 100%; max-width: 340px; }
+.pty-picks { display: flex; flex-wrap: wrap; gap: 6px; max-height: 232px; overflow-y: auto; }
+.pty-picks .chip-sm small { font-size: 11.5px; margin-left: 2px; }
+.pty-studio .pty-decisions li, .pty-card .pty-decisions li { background: var(--sur2); }
+.pty-card .pty-decisions li { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px 12px; } .pty-card .pty-decisions .who { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; } .pty-card .pty-flags li { grid-template-columns: minmax(0, 1fr); gap: 1px; } .pty-card .pty-flags b { white-space: normal; }
+.pty-card-rule b { color: var(--ink); }
+.pty-studio .pty-credit, .pty-card .pty-credit { margin-top: 12px; }
+.pty-card .tb { display: block; }
+.pty-card-rule { margin: 0 0 12px; font-size: 13.5px; line-height: 1.55; color: var(--ink2); max-width: 78ch; }
+.pty-card-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 4px; }
+.pty-card-stats > div { padding: 10px 12px; border-radius: 12px; background: var(--sur2); min-width: 0; }
+.pty-card-stats dt { font-size: 12px; color: var(--mut); } .pty-card-stats dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; }
+.pty-card-h { margin: 16px 0 8px; font-size: 14px; font-weight: 700; } .pty-card-h small { font-weight: 500; color: var(--mut); }
+.pty-rounds { list-style: none; margin: 0; padding: 0; display: grid; }
+.pty-rounds li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; padding: 7px 0; font-size: 13.5px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.pty-rounds li:first-child { border-top: 0; } .pty-rounds li > span:first-child, .pty-rounds .num { color: var(--mut); } .pty-rounds .num { text-align: right; }
+@media (max-width: 560px) { .pty-card-stats { grid-template-columns: 1fr 1fr 1fr; gap: 6px; } .pty-card-stats dd { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .pty-rail .dot, .pty-gauge .bar { transition: none; } }

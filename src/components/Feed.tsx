@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState } from 'react'
+import { t, getLang } from '../lib/i18n'
+import { Link } from 'react-router-dom'
+import { apiUrl } from '../lib/config'
+import type { FeedEvent } from '../lib/api'
+import { ago, short, usd } from '../lib/format'
+import { useData } from '../lib/hooks'
+import { Avatar } from './ui'
+import { rarityEmoji } from './Gacha'
+
+const ICON: Record<FeedEvent['kind'], string> = { poly: '🔵', tessera: '🧩', toll: '🛂', paper: '🏭', floor: '🏛', yolo: '🎰', buy: '🟢', sell: '🔴', holders: '🪙', lotto: '🎟️', burn: '🔥', booster: '🚀', perp: '🎯', predict: '🔮', custody: '🛟', xmoney: '💵', vault: '🏔️', xescrow: '🪪', xclaim: '🪪', dip: '🛡️', bounty: '🏆', jackpot: '🎰', airdrop: '🎓', finisher: '🏁', council: '🏛️', lp: '🌾', payout: '👤', launch: '✨', graduate: '🎓', sealed: '🧧', unsealed: '🔓', gacha: '🎴' }
+/** Live platform events over SSE with a polling fallback. Keeps the last 60 in memory. */
+export function useFeed(max = 60) {
+  const [events, setEvents] = useState<FeedEvent[]>([]); const last = useRef(0)
+  useEffect(() => {
+    let es: EventSource | null = null; let poll: ReturnType<typeof setInterval> | null = null; let dead = false
+    const push = (e: FeedEvent) => { if (e.id <= last.current) return; last.current = e.id; setEvents(x => [e, ...x].slice(0, max)) }
+    const startPoll = () => { if (poll) return; const run = async () => { try { const r = await fetch(apiUrl(`/api/solana/feed?poll=1&since=${last.current}`)); const j = await r.json(); for (const e of (j.events || []) as FeedEvent[]) push(e) } catch {} }; void run(); poll = setInterval(run, 6000) }
+    try { es = new EventSource(apiUrl('/api/solana/feed')); es.onmessage = ev => { try { const e = JSON.parse(ev.data); push(e); if (e?.kind === 'launch' || e?.kind === 'graduate') window.dispatchEvent(new Event('ember:markets-refresh')) } catch {} }
+      for (const k of Object.keys(ICON)) es.addEventListener(k, ev => { try { push(JSON.parse((ev as MessageEvent).data)) } catch {} })
+      es.onerror = () => { if (dead) return; es?.close(); es = null; startPoll() } }
+    catch { startPoll() }
+    return () => { dead = true; es?.close(); if (poll) clearInterval(poll) }
+  }, [max])
+  return events
+}
+const short4 = (a: string) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '')
+/** Feed lines are composed server-side in English; rebuild them from the event fields for other languages. */
+/** The feed's sentence for one event. Exported: the entrance page shows the latest one. */
+export function feedText(e: FeedEvent): string {
+  if (getLang() === 'en') return e.text
+  const w = short4(e.wallet); const v = usd(e.usd); const s = e.symbol
+  switch (e.kind) {
+    case 'buy': return t('{w} bought {v} of {s}', { w, v, s }); case 'sell': return t('{w} sold {v} of {s}', { w, v, s })
+    case 'holders': return e.extra?.veil ? t('🕶️ {s} queued {n} notes worth {v} for ghost holders, paid one by one at random moments', { s, n: Number(e.extra.notes || 0), v }) : e.extra?.ghosts ? t('👻 {s} paid holders {v}, {g} of them at one-time addresses', { s, v, g: Number(e.extra.ghosts || 0) }) : e.extra?.payTicker ? t('{s} paid holders {v} in {p}', { s, v, p: `$${String(e.extra.payTicker)}` }) : t('{s} paid holders {v}', { s, v }); case 'lotto': return t('{s} SuperLotto · winners split {v}', { s, v })
+    case 'paper': { const x = (e.extra || {}) as { action?: string; side?: string; market?: string; leverage?: number; marginUsd?: number; pnlUsd?: number; paper?: number; recipients?: number }; const mk = `${x.market || 'BTC'} ${x.leverage || ''}x`; const paper = Number(x.paper || 0).toLocaleString(undefined, { maximumFractionDigits: 0 }); return x.action === 'open' ? t('🏭 {s} opened {side} {m} with {u} on Papertrade', { s, side: x.side === 'both' ? t('long and short') : String(x.side || ''), m: mk, u: usd(x.marginUsd || e.usd) }) : x.action === 'win' ? t('🏭 {s} closed {side} {m} up {u}', { s, side: String(x.side || ''), m: mk, u: usd(e.usd) }) : x.action === 'loss' ? t('🏭 {s} lost {u} on {side} {m}: {n} $PAPER minted', { s, u: usd(e.usd), side: String(x.side || ''), m: mk, n: paper }) : x.action === 'staked' ? t('🏭 {s} staked {n} $PAPER', { s, n: paper }) : x.action === 'bridge' ? t('🏭 {s} sent {u} of fees to its Papertrade account', { s, u: usd(e.usd) }) : x.action === 'dividends' ? t('🏭 {s} paid {u} of $PAPER dividends to {n} holders', { s, u: usd(e.usd), n: x.recipients || 0 }) : t('🏭 {s} paper mill', { s }); }
+    case 'yolo': { const x = (e.extra || {}) as { action?: string; side?: string; market?: string; leverage?: number; collateralUsd?: number; pct?: number; recipients?: number; queued?: boolean; usd?: number }; const mk = `${x.market || 'SOL'} ${x.leverage || ''}×`; return x.action === 'open' ? t('🎰 {s} opened {side} {m} with {v} against the House', { s, side: x.side === 'both' ? t('long and short') : x.side || '', m: mk, v: usd(Number(x.collateralUsd || e.usd)) }) : x.action === 'win' ? t('🎰 {s} closed {side} {m} up {v}{q}', { s, side: x.side || '', m: mk, v, q: x.queued ? ` (${t('queued at the House')})` : '' }) : x.action === 'bust' ? t('🎰 {s} busted {side} {m}: {v} to the House', { s, side: x.side || '', m: mk, v }) : x.action === 'loss' ? t('🎰 {s} closed {side} {m} down {v}', { s, side: x.side || '', m: mk, v }) : x.action === 'take-profit' ? t('🎰 {s} takes profit on {side} {m} at +{p}%', { s, side: x.side || '', m: mk, p: Number(x.pct || 0) }) : x.action === 'stop-loss' ? t('🎰 {s} stops {side} {m} at {p}%', { s, side: x.side || '', m: mk, p: Number(x.pct || 0) }) : x.action === 'dividends' ? t('🎰 {s} paid {v} of YOLO wins to {n} holders in JupUSD', { s, v, n: Number(x.recipients || 0) }) : x.action === 'fund' ? t('🎰 {s} sent {v} of fees to its YOLO wallet', { s, v }) : x.action === 'pot' ? t('🎰 {s}: {v} of fees became JupUSD for YOLO', { s, v }) : t('🎰 {s}: {a}', { s, a: String(x.action || '') }) }
+    case 'floor': { const x = (e.extra || {}) as { mode?: string; action?: string; recipients?: number; adUsd?: number; silent?: number; closePrice?: number; callers?: number; speakers?: number; referrers?: number; posts?: number }; const label = x.mode === 'earnings' ? t('🎤 Earnings Call') : x.mode === 'roadshow' ? t('📣 Roadshow') : x.mode === 'target' ? t('🎯 Price Target') : t('🪧 Billboard'); if (x.action === 'carried') return t('{l}: {s} had nobody to pay at the close, {v} carries', { l: label, s, v }); if (x.action === 'fallback') return t('{l}: {s} paid {v} to {n} holders after 3 silent closes', { l: label, s, v, n: Number(x.recipients || 0) }); return x.mode === 'earnings' ? t('{l}: {s} paid {v} to {n} speaker(s) at the close', { l: label, s, v, n: Number(x.speakers || x.recipients || 0) }) : x.mode === 'roadshow' ? t('{l}: {s} paid {v} to {n} referrer(s) at the close', { l: label, s, v, n: Number(x.referrers || x.recipients || 0) }) : x.mode === 'target' ? t('{l}: {s} closed at {p}, {v} to the {n} closest of {k} callers', { l: label, s, v, p: usd(Number(x.closePrice || 0)), n: Number(x.recipients || 0), k: Number(x.callers || 0) }) : t('{l}: {s} bought the Billboard ({a} burned $EMBER) and paid {v} to {n} post(s)', { l: label, s, v, a: usd(Number(x.adUsd || 0)), n: Number(x.posts || x.recipients || 0) }) } /* 🏛 ui.270 */
+    case 'tessera': { const x = (e.extra || {}) as { mode?: string; action?: string; recipients?: number; silent?: number; holders?: number; traders?: number; newcomers?: number; relays?: number; runners?: number; legs?: number; pulsers?: number; streak?: number }; const label = x.mode === 'mosaic' ? t('🧩 Mosaic') : x.mode === 'relay' ? t('🔁 Relay') : t('💓 Pulse'); if (x.action === 'carried') return t('{l}: {s} had nobody to pay at the close, {v} carries', { l: label, s, v }); if (x.action === 'fallback') return t('{l}: {s} paid {v} to {n} holders after 3 silent closes', { l: label, s, v, n: Number(x.recipients || 0) }); return x.mode === 'mosaic' ? t('{l}: {s} paid {v} to {n} tiles at the close ({h} holders, {tr} traders, {nw} newcomers)', { l: label, s, v, n: Number(x.recipients || 0), h: Number(x.holders || 0), tr: Number(x.traders || 0), nw: Number(x.newcomers || 0) }) : x.mode === 'relay' ? t('{l}: {s} paid {v} to {n} runner(s) at the close; the longest relay ran {k} legs', { l: label, s, v, n: Number(x.recipients || 0), k: Number(x.legs || 0) }) : t('{l}: {s} paid {v} to {n} pulser(s) at the close; the longest streak is {k} day(s)', { l: label, s, v, n: Number(x.recipients || 0), k: Number(x.streak || 0) }) } /* 🧩 ui.279 */
+    case 'toll': { const x = (e.extra || {}) as { route?: string; amount?: number; recipients?: number; winner?: string }; const n = Number(x.amount || 0).toLocaleString(undefined, { maximumFractionDigits: 0 }); return x.route === 'burn' ? t('🛂 {s} toll: {n} {s} withheld on transfers, burned', { s, n }) : x.route === 'holders' ? t('🛂 {s} toll: {n} {s} reflected to {k} holders', { s, n, k: Number(x.recipients || 0) }) : t('🛂 {s} turnstile: {w} took the toll pot, {n} {s}', { s, n, w }); }
+    case 'burn': return t('{s} bought back & burned {v}', { s, v }); case 'booster': return t('🚀 {s} bought & burned {v} of $EMBER', { s, v }); case 'perp': return t('🎯 {s} added {v} to its position', { s, v }); case 'custody': return t('🛟 {s}: {v} of the module side booked to the Ember treasury (creator left, until a CTO)', { s, v }); case 'predict': { const a = String(e.extra?.action || ''); const x = String(e.extra?.title || '').slice(0, 60); const side = String(e.extra?.side || '').toUpperCase(); return a === 'placed' ? t('🔮 {s} staked {v} on {side} · {x}', { s, v, side, x }) : a === 'won' ? t('🔮 {s} won its prediction · {x} → {v} to holders', { s, x, v }) : a === 'lost' ? t('🔮 {s} lost its prediction · {x}', { s, x }) : a === 'sold' ? t('🔮 {s} sold its prediction · {x} → {v} to holders', { s, x, v }) : a === 'refund' ? t('🔮 {s}: market cancelled, {v} refunded to holders', { s, v }) : t('🔮 {s} set aside {v} as this hour\'s stake · holders vote now', { s, v }) } case 'vault': return t('🏔️ {s} hit a milestone: {v} released from the vault to holders', { s, v }); case 'xescrow': return t('🪪 {s} set aside {v} for {h}, waiting for them to sign in with X', { s, v, h: String(e.extra?.handle || '') }); case 'xclaim': return t('🪪 {h} claimed {v} of X fee shares', { h: String(e.extra?.handle || s), v }); case 'dip': return t('{s} Dip Defender bought the dip · {v}', { s, v })
+    case 'bounty': return t('{s} paid {v} to its top buyers', { s, v }); case 'jackpot': return t('🎰 {w} won the {s} Daily Jackpot · {v}', { w, s, v })
+    case 'airdrop': return e.extra?.gift ? t('🎁 {s} graduated and sent {p}% of the supply to {w} · {v}', { s, p: Number(e.extra.giftPct || 0), w: short(String(e.extra.gift)), v }) : t('🎓 {s} graduated and airdropped its reserve to holders · {v}', { s, v })
+    case 'finisher': return t("🏁 {h} completed the curve of {s} and took the Finisher's bag · {v}", { h: String(e.extra?.handle || '') || short(e.wallet), s, v })
+    case 'lp': return t('🌾 {s} paid its liquidity providers {v}', { s, v });
+    case 'sealed': return e.extra?.mode === 'blackout' ? t('🌑 {s} Blackout · {n} sealed envelopes went out, one of them holds the prize · {v} in the pot', { s, n: Number(e.extra?.envelopes || 15), v }) : t('🧧 {s} sent {n} red packets · {v} sealed inside', { s, n: Number(e.extra?.envelopes || 0), v })
+    case 'unsealed': return t('🔓 {s} round {n} is open: every envelope is public and anyone can re-run the draw', { s, n: Number(e.extra?.round || 0) })
+    case 'gacha': { const x = e.extra || {}; const em = rarityEmoji(String(x.rarity || '')); return x.action === 'card' ? t('{e} {w} pulled a {r} from {s} Gacha round #{n}: {c}', { e: em, w, r: String(x.rarity || 'card'), s, n: String(x.round || '?'), c: String(x.name || '').replace(/^\d{4}\s*/, '') }) : t('🎴 {s} Gacha round #{n}: {p} packs opened for {k} drawn holders · {v}', { s, n: String(x.round || '?'), p: String(x.packs || 0), k: String(x.winners || 0), v }) }
+    case 'council': return e.extra?.phase === 'passed' ? t('🏛️ {s} Council passed: module is now {m}', { s, m: String(e.extra?.to || '') }) : e.extra?.phase === 'failed' ? t('🏛️ {s} Council: proposal did not pass', { s }) : t('🏛️ {s} Council: vote open to switch to {m}', { s, m: String(e.extra?.to || '') });
+    case 'payout': return t('{s} paid its creator {v}', { s, v }); case 'launch': return e.extra?.handle ? t('{s} just launched by @{h}', { s, h: String(e.extra.handle) }) : t('{s} just launched', { s }); case 'graduate': return t('{s} graduated to DAMM v2 🎓', { s })
+    default: return e.text
+  }
+}
+function Row({ e, compact }: { e: FeedEvent; compact?: boolean }) {
+  const { marketOf } = useData(); const m = marketOf(e.mint || e.pool)
+  return <Link to={e.route} className={`fitem k-${e.kind}`}><span className="fic">{e.kind === 'sealed' && e.extra?.mode === 'blackout' ? '🌑' : ICON[e.kind]}</span>{!compact ? <Avatar name={e.symbol} image={m?.image} size={22} /> : null}<span className="ftext">{feedText(e)}</span>{!compact ? <span className="ftime">{ago(e.at)}</span> : null}</Link>
+}
+/** Desktop: sticky right rail. */
+export function FeedRail() {
+  const events = useFeed(50); const day = events.filter(e => e.usd > 0).reduce((a, e) => a + e.usd, 0)
+  return <aside className="frail"><div className="frail-h"><span className="tag live">{t('Live')}</span><b>{t('Activity')}</b><small className="muted">{events.length ? t('{v} across {n} events', { v: usd(day), n: events.length }) : t('listening…')}</small></div>
+    <div className="frail-list">{events.map(e => <Row key={e.id} e={e} />)}{!events.length ? <div className="empty" style={{ padding: 24 }}><b>{t('Quiet for now')}</b>{t('Trades and payouts appear here the moment they land.')}</div> : null}</div></aside>
+}
+/** Mobile: one-line ticker under the header, newest event slides in. */
+export function FeedTicker() {
+  const events = useFeed(12); const [i, setI] = useState(0)
+  useEffect(() => { setI(0) }, [events[0]?.id])
+  useEffect(() => { const t = setInterval(() => setI(x => (events.length ? (x + 1) % Math.min(events.length, 6) : 0)), 3500); return () => clearInterval(t) }, [events.length])
+  const e = events[i]; if (!e) return null
+  return <div className="fticker" aria-live="polite"><span className="tag live">{t('Live')}</span><Row key={e.id} e={e} compact /></div>
+}

@@ -1,0 +1,59 @@
+/* ⛏ The four modules on Meteora DLMM Pro: 🧱 The Wall, ⛰️ Bedrock, 🌾 Farm, 🏰 Citadel.
+   One accent per module (--pl), everything else from the site's own tokens. Loaded by main.tsx; the card is components/Pro.tsx. */
+.tag.wall { background: color-mix(in srgb, #e0763a 20%, transparent); color: color-mix(in srgb, #e0763a 74%, var(--ink)); }
+.tag.bedrock { background: color-mix(in srgb, #8d99ae 24%, transparent); color: color-mix(in srgb, #8d99ae 62%, var(--ink)); }
+.tag.farm { background: color-mix(in srgb, #84cc16 20%, transparent); color: color-mix(in srgb, #84cc16 62%, var(--ink)); }
+.tag.citadel { background: color-mix(in srgb, #c084fc 20%, transparent); color: color-mix(in srgb, #c084fc 70%, var(--ink)); }
+.ic.pw { background: color-mix(in srgb, #e0763a 22%, transparent); }
+.ic.pb { background: color-mix(in srgb, #8d99ae 26%, transparent); }
+.ic.pf { background: color-mix(in srgb, #84cc16 22%, transparent); }
+.ic.pc { background: color-mix(in srgb, #c084fc 22%, transparent); }
+.ticket.pro { --pl: #e0763a; border-color: color-mix(in srgb, var(--pl) 36%, var(--line)); }
+.ticket.pro.bedrock { --pl: #8d99ae; } .ticket.pro.farm { --pl: #84cc16; } .ticket.pro.citadel { --pl: #c084fc; }
+.ticket.pro .th2 { background: linear-gradient(135deg, color-mix(in srgb, var(--pl) 22%, var(--sur)), var(--sur)); }
+.ticket.pro .th2 small { font-weight: 500; color: var(--mut); font-size: 12px; }
+.pro-warn { border: 1px solid color-mix(in srgb, var(--coral) 45%, var(--line)); margin-bottom: 12px; }
+
+/* up to three facts in a row: a number and what it counts */
+.pro-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; margin: 2px 0 14px; }
+.pro-facts > div { background: var(--sur2); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.pro-facts > div > b { display: block; font: 700 19px/1.15 var(--disp); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.pro-facts > div > b small { font: 500 12px/1 var(--font); color: var(--mut); letter-spacing: 0; }
+.pro-facts span b { font-weight: 600; color: var(--ink2); }
+.pro-facts span { display: block; font-size: 11.5px; color: var(--mut); margin-top: 3px; line-height: 1.3; }
+
+/* a block of the card: the wall, the bedrock, the liquidity panel, the sale */
+.pro-block { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 14px; background: color-mix(in srgb, var(--pl) 4%, var(--sur)); }
+.pro-cap { margin-bottom: 10px; }
+.pro-cap b { display: block; font-weight: 700; color: var(--ink); font-size: 13.5px; }
+.pro-cap span { display: block; font-size: 12px; color: var(--mut); line-height: 1.45; margin-top: 2px; }
+
+/* the wall: one row a bid, the highest first; the bar is the SOL standing on it */
+.pro-ladder { display: grid; gap: 3px; margin-bottom: 9px; }
+.pro-rung { display: grid; grid-template-columns: minmax(74px, auto) 1fr minmax(78px, auto) 46px; gap: 8px; align-items: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pro-rung .p { color: var(--ink2); }
+.pro-rung .bar { height: 12px; border-radius: 3px; background: var(--sur2); overflow: hidden; }
+.pro-rung .bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--pl) 85%, var(--sur)), color-mix(in srgb, var(--pl) 55%, var(--sur))); }
+.pro-rung .s { text-align: right; color: var(--ink); font-weight: 600; }
+.pro-rung .u { text-align: right; color: var(--mut); }
+
+/* a holder's own liquidity */
+.pro-pos { margin-bottom: 8px; border: 1px solid color-mix(in srgb, var(--pl) 30%, var(--line)); }
+.pro-in { color: color-mix(in srgb, var(--teal) 80%, var(--ink)); font-weight: 600; }
+.pro-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pro-actions .btn { flex: 1 1 130px; }
+.pro-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+.pro-form label { display: block; min-width: 0; }
+.pro-form label span { display: block; font-size: 11.5px; color: var(--mut); margin-bottom: 4px; }
+.pro-form input { width: 100%; background: var(--sur2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; color: var(--ink); font: 600 14px/1.2 var(--font); font-variant-numeric: tabular-nums; }
+.pro-form input:focus { outline: 2px solid color-mix(in srgb, var(--pl) 60%, transparent); outline-offset: 1px; }
+.pro-form .btn { grid-column: 1 / -1; }
+.pro-chips { display: flex; gap: 4px; }
+.pro-chips button { background: var(--sur2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; color: var(--ink2); font: 600 12.5px/1.2 var(--font); cursor: pointer; }
+.pro-chips button.on { background: color-mix(in srgb, var(--pl) 22%, var(--sur)); border-color: color-mix(in srgb, var(--pl) 60%, var(--line)); color: var(--ink); }
+.pro-chips button:focus-visible { outline: 2px solid color-mix(in srgb, var(--pl) 60%, transparent); outline-offset: 1px; }
+
+.pro-log { margin: 4px 0 10px; }
+.pro-log summary { cursor: pointer; font-size: 12.5px; color: var(--ink2); padding: 4px 0; }
+.pro-log .row { font-size: 12px; }
+@media (max-width: 520px) { .pro-rung { grid-template-columns: minmax(66px, auto) 1fr minmax(70px, auto); } .pro-rung .u { display: none; } .pro-form { grid-template-columns: 1fr; } }

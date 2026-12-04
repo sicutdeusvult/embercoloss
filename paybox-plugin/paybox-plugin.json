@@ -1,0 +1,1 @@
+{ "tool": "ember_markets", "arguments": { "sort": "hot", "limit": 5 } }

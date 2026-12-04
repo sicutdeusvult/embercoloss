@@ -1,0 +1,31 @@
+{
+  "_notes": "Curated Solana quote candidates. `npm run solana:curated` verifies each against Raydium LaunchLab (global config must exist) and registers the ones that pass, keeping provider + icon. Icons: Sunrise (assets.labsapis.com), Jupiter for the rest.",
+  "list": [
+    { "mint": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS", "ticker": "ZEC", "name": "Zcash", "provider": "Crypto", "group": "crypto" },
+    { "mint": "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn", "ticker": "PUMP", "name": "Pump", "provider": "Crypto", "group": "crypto" },
+    { "mint": "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL", "ticker": "MET", "name": "Meteora", "provider": "Crypto", "group": "crypto" },
+    { "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "ticker": "JUP", "name": "Jupiter", "provider": "Crypto", "group": "crypto" },
+    { "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "ticker": "BONK", "name": "Bonk", "provider": "Crypto", "group": "crypto" },
+
+    { "mint": "AMC1qwR9KhiyrQBRPrxnfo4JfMeMZqEBvt5tgTytNNoc", "ticker": "AMC", "name": "AMC Entertainment", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/amc.a9c0e6754be9.svg" },
+    { "mint": "GPRR2u6NS5yBQHWGauoJ9HXgjrTH8dDsrBfTV5zAYvDH", "ticker": "GPRO", "name": "GoPro", "provider": "Sunrise", "group": "stocks", "icon": "https://backpack.exchange/api/stock-logo/GPRO" },
+    { "mint": "MRVLSjkR2ceUBukujaD3xCyHP1H3B2SzpsNTZF546jo", "ticker": "MRVL", "name": "Marvell Technology", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/mrvl.e6110d14b7d1.svg" },
+    { "mint": "LLYuwZ33keFihgwoxXsBawy31AiRFLFSva32TYq5TvD", "ticker": "LLY", "name": "Eli Lilly", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/lly.55535150646e.svg" },
+    { "mint": "MRNAzXzhNcaEXJPibHEn8cd4vyekCDiivTyEwswLUCT", "ticker": "MRNA", "name": "Moderna", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/mrna.d98c16d43728.svg" },
+    { "mint": "NBiSF3UaVUFtRzHwAfxyHsBCAZWGEKnMpewAE4oh7BG", "ticker": "NBIS", "name": "Nebius Group", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/nbis.e0ca1d1ac91f.svg" },
+    { "mint": "TTWofwAge91oFhZs7kpQdyrVRkmevgM88xijGvQFbKo", "ticker": "TTWO", "name": "Take-Two Interactive", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/ttwo.460734d20e99.svg" },
+    { "mint": "MSTRdWXMeZxdE8osAQy3fA4rvTY5rgummDSMEx6U7Nz", "ticker": "MSTR", "name": "Strategy", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/mstr.a0ab2b10dae0.svg" },
+    { "mint": "iNTCy1qTsUEZQe3DSocLz1ZXXai34Gdw8THQh5rxFaF", "ticker": "INTC", "name": "Intel", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/intc.172be4808429.svg" },
+    { "mint": "HooDYv5RewLRiMLnEVq3VJqdqxhuE6c5eYvqejMC3e9A", "ticker": "HOOD", "name": "Robinhood Markets", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/hood.7f7db65f1927.svg" },
+    { "mint": "SKHYhSjuRWHgikq8eRKbtBbpABgJSkd7ytQV14i9EQ3", "ticker": "SKHY", "name": "SK Hynix", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/skhy.327058cc1379.svg" },
+    { "mint": "BoTx8y9ynfdxf5ZjWtCoBVkff52qKA82ysaLU8ZM6d8T", "ticker": "BOT", "name": "RoboStrategy", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/bot.4bd7d9f5ebf7.svg" },
+    { "mint": "DRAMjSWR7HRfJKjRkvQWYL2bcaejaVhuxEcjf4pAY4Cw", "ticker": "DRAM", "name": "DRAM", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/dram.34380f2964d5.svg" },
+    { "mint": "SiLVFMgD3eD2rgK628NbTBq9MnuJF5FW2CRaVyTB35L", "ticker": "SILV", "name": "Silver", "provider": "Sunrise", "group": "stocks", "icon": "https://assets.labsapis.com/tokens/silv.eb6ff0717921.png" },
+    { "mint": "DoGEV7LASBkQbibMc5k5vKnTZoMg423GpJ5QtJEGfm7R", "ticker": "DOGE", "name": "Dogecoin (Sunrise)", "provider": "Sunrise", "group": "crypto", "icon": "https://assets.labsapis.com/tokens/doge.660e86f3e5c9.png" },
+    { "mint": "ARBzQTYDCW2KnVEjs1Mc81LekB1ibVFZKbSVmorkoT9d", "ticker": "ARB", "name": "Arbitrum (Sunrise)", "provider": "Sunrise", "group": "crypto", "icon": "https://assets.labsapis.com/tokens/arb.765e9a2b5b09.svg" },
+    { "mint": "poNSfquKq512ApeYjVghwViSun4x1MhCqHVH2Paq4jN", "ticker": "PONS", "name": "Pons", "provider": "Sunrise", "group": "crypto", "icon": "https://assets.labsapis.com/tokens/pons.80d7abf46161.webp" },
+    { "mint": "CashcatZMRn4Jv8sPQZUSsbTLi2PcPe1ssqbHcnaJqSS", "ticker": "CASHCAT", "name": "Cashcat", "provider": "Sunrise", "group": "crypto", "icon": "https://assets.labsapis.com/tokens/cashcat.efb4ce07a656.png" },
+    { "mint": "Morpho2VPeTr2E1Jx6monxCzF7mqwUnjz74RdwLXYyP", "ticker": "MORPHO", "name": "Morpho (Sunrise)", "provider": "Sunrise", "group": "crypto", "icon": "https://assets.labsapis.com/tokens/morpho.35c74f92cfb8.svg" },
+    { "mint": "SLXdx4BUt2v9uJQNzWqSfzTJ9UKLUDsvxHFMEEdrfgq", "ticker": "SLX", "name": "SLX", "provider": "Sunrise", "group": "crypto", "icon": "https://assets.labsapis.com/tokens/slx.971ccecd210a.png" }
+  ]
+}

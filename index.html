@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#E4E3DF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <!-- EMBER_META_START -->
+    <meta name="description" content="Ember: launch a coin on Solana, paired with any tokenized stock. Fees that go somewhere." />
+    <!-- EMBER_META_END -->
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="icon" href="/favicon-64.png" sizes="64x64" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      (() => { let t = ''; try { t = localStorage.getItem('ember-theme') || ''; } catch {} if (t !== 'light' && t !== 'dark') t = 'dark'; document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t; let l = ''; try { const q = new URLSearchParams(location.search).get('look'); if (q === 'hearth' || q === 'foundry' || q === 'classic') { localStorage.setItem('ember-look', q); l = q; } else { l = localStorage.getItem('ember-look') || ''; } } catch {} document.documentElement.dataset.look = l === 'classic' || l === 'foundry' ? l : 'hearth'; })();
+      window.__EMBER_RUNTIME__ = "__EMBER_RUNTIME_JSON__";
+    </script>
+    <title>Ember · Launch on Solana, paired with any stock</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

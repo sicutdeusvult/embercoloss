@@ -1,0 +1,40 @@
+/* Ember - design tokens. Light is the default; [data-theme=dark] on <html> flips the neutrals. */
+:root {
+  --bg: #F7F6F3; --sur: #FFFFFF; --sur2: #F1EFEA; --sur3: #E7E3DB;
+  --ink: #1F2328; --ink2: #464C55; --mut: #7B838E;
+  --line: rgba(31, 35, 40, .09); --line2: rgba(31, 35, 40, .2);
+  --coral: #E76F51; --orange: #F4A261; --gold: #E9C46A; --teal: #2A9D8F;
+  --up: #1E8C7E; --down: #D8573A; --cta: var(--coral); --cta-ink: #fff;
+  --gold-ink: #7A5A0A; --orange-ink: #A85A12;
+  --r: 20px; --rs: 12px; --rp: 999px;
+  --font: 'Figtree Variable', 'Figtree', system-ui, -apple-system, sans-serif;
+  --disp: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', var(--font);
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --shadow: 0 1px 2px rgba(31, 35, 40, .06), 0 10px 30px -18px rgba(31, 35, 40, .25);
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+}
+:root[data-theme=dark] {
+  --bg: #17191C; --sur: #1F2226; --sur2: #262A2F; --sur3: #31363D;
+  --ink: #F3F1EC; --ink2: #C9C6BF; --mut: #8E9399;
+  --line: rgba(243, 241, 236, .08); --line2: rgba(243, 241, 236, .18);
+  --up: #3FB8A7; --down: #F07A5C;
+  --gold-ink: var(--gold); --orange-ink: var(--orange);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px -18px rgba(0, 0, 0, .6);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 400 14.5px/1.5 var(--font); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; overflow-x: hidden; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+input, textarea, select { font: inherit; color: inherit; }
+input::placeholder, textarea::placeholder { color: var(--mut); }
+h1, h2, h3, h4, .disp { font-family: var(--disp); letter-spacing: -.02em; margin: 0; }
+img { max-width: 100%; display: block; }
+:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; border-radius: 6px; }
+.mono { font-family: var(--mono); font-size: .9em; }
+.muted { color: var(--mut); } .up { color: var(--up); } .down { color: var(--down); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+# ui.281 / ui.283: unlisted pages (reachable by link, not indexed)
+Disallow: /stats
+Disallow: /partners
+Disallow: /collab

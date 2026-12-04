@@ -1,0 +1,44 @@
+# Reference blueprint only. Do not deploy from the public review package without separate configuration and review.
+services:
+  - type: web
+    name: ember
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 120   # a deploy must not kill a round that is paying: the server waits for it (EMBER_SHUTDOWN_WAIT_MS, keep it below this)
+    disk: { name: ember-data, mountPath: /data, sizeGB: 2 }
+    envVars:
+      - { key: EMBER_SHUTDOWN_WAIT_MS, value: "110000" }   # how long a stopping server waits for a round that is paying (keep below maxShutdownDelaySeconds)
+      - { key: NODE_VERSION, value: "22" }
+      - { key: SOLANA_RPC_URL, sync: false }
+      - { key: SOLANA_PLATFORM_KEYPAIR, sync: false }
+      - { key: SOLANA_KEEPER_ENABLED, value: "0" }
+      - { key: SOLANA_ROUTER_ALT, sync: false }
+      - { key: POLY_AGENT_KEY, sync: false }       # 🔵 ui.330: the Anthropic key behind POLY, the Super Intelligence (chat at /poly, the desk, Campfire @poly)
+      - { key: POLY_CHAT_MODEL, sync: false }      # optional: the chat model (default POLY_AGENT_MODEL, claude-sonnet-5-5)
+      - { key: POLY_CHAT_GUEST_DAY, sync: false }  # optional: messages a day without a wallet (default 8; 0 closes guests)
+      - { key: DATA_DIR, value: /data }
+      - { key: IMAGE_DIR, value: /data/images }
+      - { key: PINATA_JWT, sync: false }
+      - { key: PINATA_PUBLIC_GATEWAY_URL, sync: false }
+      - { key: PINATA_GATEWAY_TOKEN, sync: false }
+      - { key: PUBLIC_BASE_URL, sync: false }
+      - { key: AGENT_PERP_MAX_LEVERAGE, sync: false } # 📈 ui.331: optional, the highest leverage the PayBox plugin's perps tools accept (default 100; Jupiter allows 250)
+      - { key: SITE_NAME, value: Ember }
+      # Red Packet and Blackout (docs/privacy-rings.md). Off until `npm run rings:spike` has walked the live path with small real amounts.
+      - { key: EMBER_RINGS_LIVE, value: "0" }
+      - { key: EMBER_RINGS_SEED, sync: false }   # openssl rand -hex 32. Keep it forever and back it up apart from the server: it derives every vault key and every round's secret
+      - { key: HELIUS_API_KEY, sync: false }     # not needed when SOLANA_RPC_URL already is a Helius URL
+      # Private balances for agents (docs/private-agent.md): the PayBox plugin's ember_private_* tools. Off until `npm run private:spike` has walked the live path. Needs EMBER_RINGS_SEED and the Helius key above, not EMBER_RINGS_LIVE.
+      - { key: EMBER_AGENT_PRIVATE, value: "0" }   # "1" is on. Once wallets have joined, switch it off with "exit" (reads and withdrawals stay open), not with "0": a private balance cannot be spent without this server
+      # DLMM Pro modules (docs/dlmm-pro.md): The Wall, Bedrock, Farm and Citadel on Meteora DLMM Pro (beta). Off until `npm run pro:spike` has walked the live path on a coin of your own.
+      - { key: EMBER_DLMM_PRO, value: "0" }   # "1" opens the four modules for launches and runs their rounds. "0": a Pro coin pays its holders in the pair token; what stands on chain stays until `npm run pro:unwind`.
+      # Parity (docs/parity.md): the tokenized-stock desk at /parity, read through the Coingecko API. Without a key the desk is off and shows nothing. Run `npm run parity:doctor` with the key before the first deploy.
+      - { key: COINGECKO_API_KEY, sync: false }   # never commit it. A free Demo key also needs COINGECKO_API_PLAN=demo
+      - { key: PYTH_API_KEY, sync: false }        # optional: Pyth as the second price of the share (Hermes needs a key since 26 August 2026)
+      - { key: EMBER_WINDOW, value: "0" }         # "1" opens the Discount Window module for launches and switches its gate on (needs COINGECKO_API_KEY). "0": the studio shows it locked; a window coin buys nothing and its log says why
+      # Side projects (docs/side-projects.md): a site on its own domain with one coin of its own, launched by its admin wallet only (3% fee, Citadel, paired with SOL).
+      - { key: SOLANA_SIDES, sync: false }          # holdfast=<admin wallet>   (comma list; slug=wallet:mint pins a coin that already exists)
+      - { key: SOLANA_CORS_ORIGINS, sync: false }   # the side's origin, so its pages may read the API: https://holdfast.example (comma list; https://*.onrender.com for previews)

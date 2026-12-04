@@ -1,0 +1,116 @@
+/* 🧧 Red Packet and 🌑 Blackout: the two modules that pay through Solana Privacy Rings.
+   One accent per module (--sl), everything else from the site's own tokens. Loaded by components/Sealed.tsx. */
+.tag.redpacket { background: color-mix(in srgb, #f0483e 18%, transparent); color: color-mix(in srgb, #f0483e 76%, var(--ink)); }
+.tag.blackout { background: color-mix(in srgb, #818cf8 20%, transparent); color: color-mix(in srgb, #818cf8 70%, var(--ink)); }
+.ic.r { background: color-mix(in srgb, #f0483e 20%, transparent); }
+.ic.n { background: color-mix(in srgb, #818cf8 22%, transparent); }
+.ticket.redpacket { --sl: #f0483e; } .ticket.blackout { --sl: #818cf8; }
+.ticket.redpacket .th2, .ticket.blackout .th2 { background: linear-gradient(135deg, color-mix(in srgb, var(--sl) 22%, var(--sur)), var(--sur)); }
+.sealed { --sl: #f0483e; border-color: color-mix(in srgb, var(--sl) 38%, var(--line)); }
+.sealed.blackout { --sl: #818cf8; }
+.sealed .th2 small { font-weight: 500; color: var(--mut); font-size: 12px; }
+
+/* three facts in a row: a number and what it counts */
+.sl-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 2px 0 14px; }
+.sl-facts > div { background: var(--sur2); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.sl-facts b { display: block; font: 700 19px/1.15 var(--disp); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.sl-facts b small { font: 500 12px/1 var(--font); color: var(--mut); letter-spacing: 0; }
+.sl-facts span { display: block; font-size: 11.5px; color: var(--mut); margin-top: 3px; line-height: 1.3; }
+
+/* what the chain sees of the latest round: every envelope the same */
+.sl-strip { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 14px; background: color-mix(in srgb, var(--sl) 5%, var(--sur)); }
+.sl-strip .cap { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 12.5px; color: var(--ink2); margin-bottom: 9px; }
+.sl-strip .cap b { font-weight: 700; color: var(--ink); }
+.sl-env { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px; }
+.sl-env i { display: block; aspect-ratio: 5 / 4; border-radius: 3px; background: color-mix(in srgb, var(--sl) 78%, var(--sur)); position: relative; overflow: hidden; }
+.sl-env i::before { content: ''; position: absolute; left: 50%; top: -62%; width: 100%; aspect-ratio: 1; transform: translateX(-50%) rotate(45deg); background: color-mix(in srgb, #000 16%, transparent); border-radius: 2px; }
+.sl-env i.gone { background: var(--sur3); } .sl-env i.gone::before { display: none; }
+.sl-strip .under { font-size: 12px; color: var(--mut); margin-top: 9px; line-height: 1.45; }
+
+/* the Ring: who can be sent an envelope */
+.sl-ring { margin-bottom: 14px; }
+.sl-ring .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; }
+.sl-ring .top b { font-weight: 700; }
+.sl-meter { height: 8px; border-radius: 99px; background: var(--sur3); overflow: hidden; margin: 7px 0 6px; }
+.sl-meter i { display: block; height: 100%; border-radius: 99px; background: var(--sl); transition: width .5s ease; }
+.sl-seats { display: flex; gap: 6px; margin: 8px 0 6px; }
+.sl-seats i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--sl) 55%, var(--line2)); }
+.sl-seats i.on { background: var(--sl); border-color: var(--sl); }
+.sl-ring .fine { margin-top: 0; }
+
+/* the visitor's own seat and private balance */
+.sl-seat { border: 1.5px solid color-mix(in srgb, var(--sl, var(--coral)) 34%, var(--line)); border-radius: 14px; padding: 13px 14px; margin-bottom: 14px; background: var(--sur); }
+.sl-seat h4 { margin: 0 0 4px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.sl-seat h4 .tag { margin-left: auto; }
+.sl-seat p { margin: 0 0 10px; font-size: 13px; color: var(--ink2); line-height: 1.5; }
+.sl-seat .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sl-seat .bal { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 8px; }
+.sl-seat .bal b { font: 700 24px/1.1 var(--disp); letter-spacing: -.02em; }
+.sl-seat .bal span { color: var(--mut); font-size: 12.5px; }
+.sl-seat .steps { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--mut); }
+.sl-seat .steps li { display: flex; gap: 8px; align-items: center; }
+.sl-seat .steps li::before { content: ''; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--line2); flex: none; }
+.sl-seat .steps li.done { color: var(--ink2); } .sl-seat .steps li.done::before { background: var(--up); border-color: var(--up); }
+.sl-seat .steps li.now { color: var(--ink); font-weight: 600; } .sl-seat .steps li.now::before { border-color: var(--sl, var(--coral)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sl, var(--coral)) 22%, transparent); }
+.sl-wd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; }
+.sl-wd .inp { display: flex; align-items: center; gap: 6px; background: var(--sur2); border: 1.5px solid var(--line); border-radius: 12px; padding: 0 6px 0 12px; height: 40px; }
+.sl-wd .inp:focus-within { border-color: var(--ink); }
+.sl-wd input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 600 15px var(--font); }
+.sl-wd .inp button { border: 0; background: var(--sur3); color: var(--ink2); border-radius: 8px; height: 28px; padding: 0 9px; font: 600 12px var(--font); cursor: pointer; }
+.sl-msg { font-size: 12.5px; line-height: 1.5; margin-top: 8px; padding: 9px 11px; border-radius: 10px; background: var(--sur2); color: var(--ink2); }
+.sl-msg.bad { background: color-mix(in srgb, var(--down) 12%, var(--sur)); color: var(--ink); }
+.sl-msg.ok { background: color-mix(in srgb, var(--up) 13%, var(--sur)); color: var(--ink); }
+.sl-msg a { text-decoration: underline; }
+
+/* rounds */
+.sl-rounds { display: grid; gap: 0; margin: 0 0 6px; }
+.sl-rounds h5 { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--mut); display: flex; justify-content: space-between; }
+.sl-round { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; width: 100%; cursor: pointer; }
+.sl-round:hover .n, .sl-round:focus-visible .n { color: var(--sl); }
+.sl-round .n { font: 700 14px var(--disp); min-width: 38px; transition: color .12s; }
+.sl-round .d { font-size: 13px; min-width: 0; } .sl-round .d small { display: block; color: var(--mut); font-size: 11.5px; }
+.sl-round .s { font-size: 12px; text-align: right; color: var(--mut); white-space: nowrap; }
+.sl-round .s b { display: block; color: var(--ink); font-size: 12.5px; }
+.sl-round .s .okmark { color: var(--up); }
+
+/* a round, opened */
+.sl-sheet { padding: 4px 18px 20px; overflow-y: auto; }
+.sl-sheet .lead { font-size: 13.5px; color: var(--ink2); line-height: 1.55; margin: 0 0 12px; }
+.sl-kv { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 14px; }
+.sl-kv > div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 12px; font-size: 13px; border-top: 1px solid var(--line); align-items: baseline; }
+.sl-kv > div:first-child { border-top: 0; }
+.sl-kv span { color: var(--mut); flex: none; } .sl-kv b { font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.sl-kv .hx { font: 500 11.5px var(--mono); }
+.sl-checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.sl-checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.4; }
+.sl-checks li i { font-style: normal; font-weight: 800; } .sl-checks li.ok i { color: var(--up); } .sl-checks li.bad i { color: var(--down); }
+.sl-checks small { display: block; color: var(--mut); font: 500 11px var(--mono); overflow-wrap: anywhere; }
+.sl-alloc { display: grid; gap: 5px; margin-top: 12px; }
+.sl-alloc > div { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12.5px; }
+.sl-alloc .w { font-family: var(--mono); font-size: 11.5px; color: var(--ink2); }
+.sl-alloc .barx { height: 10px; border-radius: 3px; background: var(--sur3); overflow: hidden; } .sl-alloc .barx i { display: block; height: 100%; background: var(--sl); border-radius: 3px; }
+.sl-alloc .win .barx i { background: linear-gradient(90deg, var(--sl), var(--gold)); } .sl-alloc .win .w { color: var(--ink); font-weight: 700; }
+.sl-alloc b { font-weight: 600; white-space: nowrap; }
+
+/* launch form: the seal period and what is public */
+.sl-cfg { border: 1px solid var(--line); border-radius: 16px; background: var(--sur2); padding: 16px 18px; margin-top: 10px; }
+.sl-cfg h4 { margin: 0 0 4px; font-size: 15px; } .sl-cfg > p { margin: 0 0 12px; font-size: 13px; color: var(--mut); line-height: 1.5; }
+.sl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.sl-two > div { background: var(--sur); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; }
+.sl-two h5 { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; }
+.sl-two ul { margin: 0; padding-left: 16px; font-size: 12.5px; color: var(--ink2); line-height: 1.5; }
+
+/* portfolio: the envelopes of one wallet */
+.sl-mine { display: grid; gap: 0; }
+.sl-mine > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.sl-mine > div:first-child { border-top: 0; }
+.sl-mine .what small { display: block; color: var(--mut); font-size: 11.5px; }
+.sl-mine .amt { text-align: right; font-weight: 700; } .sl-mine .amt small { display: block; font-weight: 500; color: var(--mut); font-size: 11.5px; }
+.sl-mine .prize { color: color-mix(in srgb, var(--gold) 70%, var(--ink)); }
+@media (max-width: 640px) { .sl-two { grid-template-columns: 1fr; } .sl-facts b { font-size: 17px; } .sl-alloc > div { grid-template-columns: 78px minmax(0, 1fr) auto; } }
+
+/* FOUNDRY, the site's default look (look-foundry.css): plates, not pills. The boxes take the look's own small corner; the envelopes and
+   the seats keep their shapes, they are drawings rather than surfaces. */
+html[data-look=foundry] .sl-facts > div, html[data-look=foundry] .sl-strip, html[data-look=foundry] .sl-seat, html[data-look=foundry] .sl-wd .inp, html[data-look=foundry] .sl-wd .inp button,
+html[data-look=foundry] .sl-msg, html[data-look=foundry] .sl-kv, html[data-look=foundry] .sl-cfg, html[data-look=foundry] .sl-two > div { border-radius: var(--rs); }
+html[data-look=foundry] .sl-meter, html[data-look=foundry] .sl-meter i { border-radius: 1px; }

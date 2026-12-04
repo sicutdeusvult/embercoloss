@@ -1,0 +1,106 @@
+/* The entrance. One screen, one way in: the wordmark is a bed of coals (lib/emberBed.ts), everything around it stays quiet.
+   The page is always dark, whatever theme the app is in: an ember needs the dark to be seen. Colours live here and nowhere else. */
+@font-face {
+  /* Bricolage Grotesque with its width and optical-size axes: the display cut, condensed. Only this page asks for it. */
+  font-family: 'Ember Display'; font-style: normal; font-display: swap; font-weight: 200 800; font-stretch: 75% 100%;
+  src: url('../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2') format('woff2-variations');
+}
+.intro {
+  --char: #120d0a; --bone: #f2eadf; --smoke: #9a8e83; --ember: #ff6a1f; --flame: #ffb52e;
+  position: fixed; inset: 0; z-index: 5; overflow: hidden; background: var(--char); color: var(--bone);
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: max(18px, var(--sat)) clamp(18px, 3.4vw, 54px) max(22px, var(--sab));
+  font-family: var(--font); -webkit-tap-highlight-color: transparent;
+}
+.intro ::selection { background: var(--ember); color: var(--char); }
+
+/* top: only the language */
+.intro-top { display: flex; justify-content: flex-end; align-items: center; gap: 4px; position: relative; z-index: 3; }
+.intro-top img { margin-right: auto; width: 30px; height: 34px; object-fit: contain; }
+.intro-top button { background: none; border: 0; color: var(--smoke); font: 500 13px var(--font); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.intro-top button[aria-pressed='true'] { color: var(--bone); }
+.intro-top button:hover { color: var(--bone); }
+
+/* what Ember is, in two sentences */
+.intro-say { align-self: start; padding-top: clamp(22px, 7vh, 84px); padding-bottom: 18px; position: relative; z-index: 3; min-height: 0; }
+.intro-say h1 { margin: 0; font: 600 clamp(31px, min(4.6vw, 8.2vh), 74px)/1.0 'Ember Display', var(--disp); font-stretch: 75%; letter-spacing: -.022em; text-wrap: balance; max-width: 12em; }
+.intro-say p { margin: clamp(10px, 1.5vw, 20px) 0 0; color: var(--smoke); font-size: clamp(15px, 1.2vw, 17.5px); line-height: 1.5; max-width: 35em; text-wrap: pretty; }
+
+/* the bed */
+.intro-bed { position: relative; touch-action: pan-y; }
+.intro-bed canvas { display: block; width: 100%; }
+.intro-bed .bed { position: relative; z-index: 2; }
+.intro-bed .glow { position: absolute; left: 0; top: 0; z-index: 1; filter: blur(30px) saturate(1.6); opacity: .7; transform: scale(1.03, 1.42); pointer-events: none; }
+/* before the shader is up (and where there is no WebGL at all) the word is plain glowing type */
+.intro-word { margin: 0; font: 800 28.5vw/0.86 'Ember Display', var(--disp); font-stretch: 75%; letter-spacing: -.02em; white-space: nowrap; text-align: center; color: transparent;
+  background: linear-gradient(100deg, #2a1512 0%, #5b0f1a 30%, #c2242b 58%, #ff6a1f 82%, #ffb52e 100%); -webkit-background-clip: text; background-clip: text; }
+.intro-bed.live .intro-word { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.intro-sparks { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+.intro-hint { position: absolute; right: 2px; top: -1.9em; z-index: 3; font-size: 13px; color: var(--smoke); transition: opacity .6s ease; }
+.intro-hint.gone { opacity: 0; }
+
+/* the way in, and what the fire is doing right now */
+.intro-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px 40px; flex-wrap: wrap; padding-top: clamp(18px, 3.6vh, 44px); position: relative; z-index: 3; }
+.intro-enter { display: inline-flex; align-items: center; justify-content: center; height: clamp(54px, 5.4vw, 68px); padding: 0 clamp(30px, 3.4vw, 52px); border-radius: 999px; background: var(--bone); color: var(--char);
+  font: 700 clamp(17px, 1.5vw, 21px) var(--font); letter-spacing: -.005em; text-decoration: none; transition: transform .16s ease, box-shadow .3s ease, background .2s ease; box-shadow: 0 0 0 0 rgba(255, 106, 31, 0); }
+.intro-enter:hover, .intro-enter:focus-visible { background: #fff; box-shadow: 0 0 0 5px rgba(255, 106, 31, .24), 0 18px 60px -12px rgba(255, 106, 31, .7); transform: translateY(-1px); outline: none; }
+.intro-enter:active { transform: translateY(1px) scale(.985); }
+.intro-go { display: flex; align-items: center; gap: 16px; }
+.intro-go small { color: var(--smoke); font-size: 13px; }
+.intro-go kbd { font: 600 12px var(--font); color: var(--bone); border: 1px solid rgba(242, 234, 223, .28); border-radius: 6px; padding: 2px 7px; margin: 0 2px; }
+.intro-now { text-align: right; min-width: 0; max-width: min(100%, 34em); }
+.intro-now b { display: block; font: 600 clamp(17px, 1.5vw, 22px)/1.25 'Ember Display', var(--disp); font-stretch: 87.5%; letter-spacing: -.01em; font-variant-numeric: tabular-nums; text-wrap: balance; }
+.intro-now span { display: block; margin-top: 4px; color: var(--smoke); font-size: 13.5px; line-height: 1.45; min-height: 1.45em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.intro-now span.fresh { animation: intro-fresh .5s ease; }
+@keyframes intro-fresh { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+/* going in: the fire takes the screen for a moment */
+.intro-flash { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; background: radial-gradient(120% 90% at 50% 62%, #fff1c9 0%, #ffb52e 26%, #ff6a1f 52%, rgba(194, 36, 43, .55) 78%, rgba(18, 13, 10, 0) 100%); transition: opacity .42s ease-in; }
+.intro.leaving .intro-flash { opacity: 1; }
+.intro.leaving .intro-say, .intro.leaving .intro-foot, .intro.leaving .intro-top { opacity: 0; transition: opacity .25s ease; }
+
+/* the page arrives once: the words, then the way in, while the word catches from its dot */
+.intro-say, .intro-foot { animation: intro-in .9s cubic-bezier(.2, .7, .2, 1) both; }
+.intro-foot { animation-delay: 1.15s; } .intro-say { animation-delay: .15s; }
+@keyframes intro-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* on a wide screen the two sentences stand beside the headline instead of under it: the height that frees goes to the word */
+.intro-about .intro-hint { display: none; }
+@media (min-width: 960px) {
+  .intro-say { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: clamp(28px, 5vw, 96px); }
+  .intro-say h1 { align-self: start; }
+  .intro-about { align-self: end; justify-self: end; max-width: 620px; } /* px: the wrapper's own em is the body size, not the paragraph's */
+  .intro-about p { margin-top: 0; }
+  .intro-about .intro-hint { display: block; position: static; margin-top: 10px; }
+  .intro-bed > .intro-hint { display: none; }
+}
+
+/* FOUNDRY, the look the site wears by default (look-foundry.css): the door is built like the room behind it. The headline, the word and
+   the readout are set in the look's signage caps, and the way in is a machined plate with one cut corner that takes the heat when you
+   reach for it. The classic workspace keeps the rules above. */
+html[data-look=foundry] .intro-say { padding-top: clamp(14px, 4.6vh, 64px); }
+html[data-look=foundry] .intro-say h1 { font: 800 clamp(38px, min(5.9vw, 9.4vh), 96px)/.9 var(--disp); font-stretch: normal; letter-spacing: .004em; text-transform: uppercase; max-width: 11.5em; }
+html[data-look=foundry] .intro-say p { font-size: clamp(15px, 1.25vw, 18px); max-width: 34em; }
+html[data-look=foundry] .intro-word { font: 900 min(33vw, 50vh)/.78 var(--disp); font-stretch: normal; letter-spacing: 0; }
+html[data-look=foundry] .intro-enter { border-radius: 2px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); font: 800 clamp(21px, 1.9vw, 27px)/1 var(--disp); letter-spacing: .07em; text-transform: uppercase; }
+html[data-look=foundry] .intro-enter:hover, html[data-look=foundry] .intro-enter:focus-visible { background: var(--flame); box-shadow: none; transform: none; outline: none; }
+html[data-look=foundry] .intro-enter:focus-visible { box-shadow: inset 0 0 0 3px var(--char); } /* an outline would be cut away with the corner */
+html[data-look=foundry] .intro-top button, html[data-look=foundry] .intro-go kbd { border-radius: 2px; }
+html[data-look=foundry] .intro-now b { font: 800 clamp(20px, 1.75vw, 26px)/1.1 var(--disp); font-stretch: normal; letter-spacing: .02em; text-transform: uppercase; }
+
+@media (max-width: 720px) {
+  .intro { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .intro-say h1 { font-size: clamp(34px, 10.4vw, 52px); max-width: 9.5em; }
+  .intro-foot { flex-direction: column; align-items: stretch; gap: 22px; padding-top: max(36px, 3.6vh); } /* the invitation sits in this gap, under the word */
+  .intro-go { flex-direction: column; align-items: stretch; gap: 10px; } .intro-go small { display: none; }
+  .intro-enter { width: 100%; height: 60px; font-size: 18px; }
+  .intro-now { text-align: left; order: -1; }
+  .intro-hint { top: auto; bottom: -1.9em; right: 12px; }
+  .intro-bed .glow { transform: scale(1.06, 2.2); }
+  html[data-look=foundry] .intro-say h1 { font-size: clamp(40px, 12.6vw, 62px); max-width: 9em; }
+  html[data-look=foundry] .intro-enter { font-size: 22px; }
+  html[data-look=foundry] .intro-now b { font-size: 19px; }
+}
+@media (max-height: 560px) and (min-width: 721px) { .intro-say h1 { font-size: clamp(26px, 3.4vw, 44px); } .intro-say p { display: none; } html[data-look=foundry] .intro-say h1 { font-size: clamp(30px, 4.2vw, 52px); } }
+@media (prefers-reduced-motion: reduce) {
+  .intro-say, .intro-foot { animation: none; } .intro-now span.fresh { animation: none; } .intro-flash, .intro-enter { transition: none; }
+}

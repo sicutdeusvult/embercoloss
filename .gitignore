@@ -1,0 +1,57 @@
+node_modules
+dist
+.data
+.env
+.env.*
+!.env.example
+__pycache__
+
+# Release archives are built from the tree, never committed (a 10 MB binary per release breaks pushes over HTTPS)
+ember-*.zip
+*.zip
+
+# vendored Phoenix SDK build must be committed
+!vendor/rise/lib/
+!vendor/rise/lib/**
+
+# Local preview state and TypeScript caches
+.data-demo/
+*.tsbuildinfo
+verification/release/*.debug.log
+
+# Rust build output of the programs and the Jupiter adapter (the adapter's parity fixtures under tests/fixtures are committed: Jupiter's kit runs offline on them)
+target/
+# LiteSVM and Meteora's program binary for the DLMM Pro tests (npm run pro:fixture): fetched, never committed
+.cache/
+
+# Public review safety: never stage operator or wallet material
+.env*
+!.env.example
+!docs/parity.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*keypair*.json
+*private-key*
+*secret-key*
+*keyring*
+id.json
+id_rsa*
+id_ed25519*
+*.log
+*.sqlite*
+*.db
+*.dump
+*.tar.gz
+*.tgz
+basis-capture.json
+parity-capture.json
+basis-doctor.json
+fomo-traders.json
+seed/
+verification/local/
+coverage/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,290 @@
+// ⚖️ The desk, end to end on fixtures: the directory, Coingecko, the mint accounts and Jupiter are all the fake upstream of
+// tests/helpers/parity-fixtures.mjs, so every number below is checked against the fixture's own definition (a token whose share price
+// was written 35 bps over its stock must come out at +35.0, whatever the multiplier and whichever price basis Coingecko reports).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as CG from '../solana/coingecko.mjs';
+import * as P from '../solana/parity.mjs';
+import * as C from '../solana/parity-core.mjs';
+import { fakeFetch, upstream, mintAccount, KEY, MINTS, NOW, UNIVERSE, rawOf, USDC, WSOL } from './helpers/parity-fixtures.mjs';
+
+const near = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} expected ${b}, got ${a}`);
+const WALLET = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'; let clock = NOW * 1000; let tmp = '';
+/** Wire the desk to the fake world. `impactBps`: what the fake Jupiter charges over the pool price for any size. */
+function world({ basis = 'raw', env = {}, chain = true, fail = null, calls = [], impactBps = 3, jupDown = false, accountsFail = false, universe = UNIVERSE, listed = null } = {}) {
+  CG.cgReset(); clock = NOW * 1000; tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-test-')); const e = { COINGECKO_API_KEY: KEY, PARITY_SAMPLE_SEC: '0', ...env };
+  const f = fakeFetch({ now: () => Math.floor(clock / 1000), basis, fail, calls, universe }); const up = upstream({ now: () => Math.floor(clock / 1000), basis, fail, calls, universe: listed || universe }); /* `listed`: what the stocks directory lists, when that is more than Coingecko knows */
+  CG._deps.env = () => e; CG._deps.now = () => clock; CG._deps.sleep = async ms => { clock += ms; }; CG._deps.fetch = f;
+  P._deps.env = () => e; P._deps.now = () => clock; P._deps.dataDir = () => tmp;
+  P._deps.fetchJson = async url => { const r = up(String(url)); if (r.status !== 200) throw new Error(`${new URL(url).host} answered ${r.status}`); return r.body; };
+  P._deps.accounts = async mints => { if (accountsFail) throw new Error('429 from https://rpc.example/?api-key=SECRET'); return mints.map(m => { const u = UNIVERSE.find(x => MINTS[x.sym] === m); return u && chain ? mintAccount(u) : null; }); };
+  const swaps = []; const out = ({ inputMint, outputMint, amountInRaw }) => { const u = UNIVERSE.find(x => MINTS[x.sym] === outputMint); const payUsd = inputMint === USDC ? Number(amountInRaw) / 1e6 * 1.0001 : Number(amountInRaw) / 1e9 * 220.5; return BigInt(Math.floor(payUsd / (rawOf(u) * (1 + impactBps / 1e4)) * 10 ** u.decimals)); };
+  P._deps.quote = async a => { if (jupDown) throw new Error('Jupiter quote failed: no route'); const o = out(a); return { amountOutRaw: o.toString(), minimumAmountOutRaw: (o * BigInt(10_000 - a.slippageBps) / 10_000n).toString(), priceImpactPct: impactBps / 100, route: ['Raydium CLMM'], platformFeeBps: 0 }; };
+  P._deps.swap = async a => { swaps.push(a); const o = out(a); return { transaction: 'AQAB-fixture-transaction', amountOutRaw: o.toString(), minimumAmountOutRaw: (o * BigInt(10_000 - a.slippageBps) / 10_000n).toString(), priceImpactPct: impactBps / 100, route: ['Raydium CLMM'], slippageBps: a.slippageBps, platformFeeBps: 0 }; };
+  P._reset(); return { calls, swaps };
+}
+const rowOf = (b, sym) => b.rows.find(r => r.symbol === sym);
+
+test('the board: every token at the premium its fixture was written with, whatever its multiplier', async () => {
+  world(); const b = await P.board(); assert.equal(b.live, true); assert.equal(b.rows.length, 6); assert.equal(b.session.id, 'regular'); assert.equal(b.at, NOW);
+  assert.deepEqual(b.rows.map(r => r.symbol), ['NVDAx', 'TSLAx', 'SPYx', 'ANT', 'SPLTx', 'QUIETx'], 'the busiest first');
+  const expected = { NVDAx: -10.7528, TSLAx: 35, SPYx: -40, ANT: -8, SPLTx: 12, QUIETx: 90 }; for (const [s, bps] of Object.entries(expected)) assert.equal(rowOf(b, s).premiumBps, bps, s);
+  const n = rowOf(b, 'NVDAx'); assert.equal(n.price.rawUsd, 156.29147859090816); assert.equal(n.price.shareUsd, 156.02604757788444); assert.equal(n.multiplier.value, 1.001701196801074); assert.equal(n.multiplier.source, P.SOURCES.chain);
+  assert.deepEqual([n.reference.usd, n.reference.source, n.reference.ageS], [156.194, P.SOURCES.directory, 36]); assert.equal(n.level, 'ok'); assert.deepEqual(n.flags.map(f => f.code), ['multiplier-pending']); near(n.multiplier.pending.changeBps, 11.17, 0.005);
+  assert.deepEqual([n.liquidity.buySideUsd, n.liquidity.sellSideUsd, n.liquidity.pools, n.liquidity.exact, n.liquidity.buy50Usd], [1_660_000, 1_450_000, 3, true, 8300]); assert.equal(n.issuer, 'xStocks'); assert.equal(n.underlying, 'NVDA'); assert.equal(n.rwaId, 'nvda'); assert.equal(n.kind, 'stock'); assert.equal(rowOf(b, 'SPYx').kind, 'etf');
+  // a split token: one raw token is ten shares, and it still reads +12
+  const s = rowOf(b, 'SPLTx'); near(s.price.rawUsd, 1501.8, 1e-9); near(s.price.shareUsd, 150.18, 1e-9); assert.equal(s.multiplier.value, 10);
+  // a mint without the extension is a known 1, not an assumed one
+  const a = rowOf(b, 'ANT'); assert.deepEqual([a.multiplier.value, a.multiplier.known], [1, true]); assert.deepEqual(a.flags.map(f => f.code), ['thin']); assert.equal(a.level, 'caution');
+  // nobody has traded QUIETx for three days: it is listed, and it is not buyable
+  const q = rowOf(b, 'QUIETx'); assert.equal(q.level, 'avoid'); assert.deepEqual(q.flags.filter(f => f.level === 'block').map(f => f.code).sort(), ['no-depth', 'no-trades']);
+  assert.deepEqual(b.basis.basis, 'raw'); assert.equal(b.basis.measured, true); assert.equal(b.basis.medianZ, 0);
+  assert.deepEqual([b.summary.tokens, b.summary.priced, b.summary.discounts, b.summary.premiums, b.summary.avoid, b.summary.caution, b.summary.ok], [6, 6, 3, 3, 1, 1, 4]); assert.equal(b.summary.medianPremiumBps, 12);
+  assert.equal(b.attribution.text, 'Powered by Coingecko API'); assert.match(b.attribution.url, /^https:\/\/www\.coingecko\.com\/en\/api\//); assert.equal(b.sources.multipliers.from, P.SOURCES.chain); assert.equal(b.sources.pyth.on, false);
+  assert.ok(!JSON.stringify(b).includes(KEY));
+});
+
+test('the same premiums when Coingecko\'s price is already per share: the basis is measured and undone', async () => {
+  world({ basis: 'scaled' }); const b = await P.board(); assert.equal(b.basis.basis, 'scaled'); assert.equal(b.basis.measured, true); assert.equal(b.basis.medianZ, -1);
+  for (const [s, bps] of Object.entries({ NVDAx: -10.7528, TSLAx: 35, SPYx: -40, ANT: -8, SPLTx: 12 })) assert.equal(rowOf(b, s).premiumBps, bps, s); near(rowOf(b, 'SPLTx').price.rawUsd, 1501.8, 1e-9); near(rowOf(b, 'NVDAx').price.rawUsd, 156.29147859090816, 1e-9);
+});
+
+test('what the board costs: a request per fifty tokens, one per fifty pools, and a token\'s pool list once every few hours', async () => {
+  const { calls } = world(); await P.board(); const cg = () => calls.filter(c => c.path.startsWith('/onchain') || c.path.startsWith('/rwas')); const kind = c => (c.path.includes('/tokens/multi/') ? 'tokens' : c.path.includes('/pools/multi/') ? 'pools' : /\/tokens\/[^/]+\/pools$/.test(c.path) ? 'list' : c.path === '/rwas/markets' ? 'rwa' : c.path); const count = k => cg().filter(c => kind(c) === k).length;
+  // the first board of a fresh server: the prices, the asset map, the pool list of each token the census reaches (all six here), then every counted pool by address
+  assert.deepEqual([count('tokens'), count('rwa'), count('list'), count('pools')], [1, 3, 6, 1]); assert.equal(cg().length, 11); assert.ok(cg().find(c => kind(c) === 'tokens').query.includes('include_composition=true') && cg().find(c => kind(c) === 'pools').query.includes('include_composition=true'));
+  assert.equal(decodeURIComponent(cg().find(c => kind(c) === 'pools').path).split('/').pop().split(',').length, 9, 'nine pools: three, two and four tokens with one each');
+  const before = calls.length; await P.board(); await P.board(); assert.equal(calls.length, before, 'served from memory for PARITY_BOARD_SEC');
+  clock += 31_000; await P.board(); assert.deepEqual([count('tokens'), count('rwa'), count('list'), count('pools')], [2, 3, 6, 1], 'prices asked again after PARITY_PRICE_SEC; the pools are good for PARITY_POOLS_SEC, the asset map for half an hour, the lists for hours');
+  clock += 31_000; await P.board(); assert.deepEqual([count('tokens'), count('list'), count('pools')], [3, 6, 2], 'the pools again after a minute');
+  clock += 6 * 3_600_000; await P.board(); assert.equal(count('list'), 12, 'and each token\'s list again six hours later');
+  const st = await P.status({ withKey: false }); assert.deepEqual([st.census.tokens, st.census.pools, st.census.perBoard, st.census.everyHours], [6, 9, 8, 6]);
+});
+
+test('the pool census: a token stands on its deepest pool until its list is read, and its row says so', async () => {
+  world({ env: { PARITY_CENSUS_STEP: '1' } }); const b1 = await P.board(); const n = rowOf(b1, 'NVDAx'), t = rowOf(b1, 'TSLAx');
+  // the busiest token is counted first: three pools, the depth of all three
+  assert.deepEqual([n.liquidity.complete, n.liquidity.pools, n.liquidity.buySideUsd, n.liquidity.sellSideUsd], [true, 3, 1_660_000, 1_450_000]); assert.ok(!n.flags.some(f => f.code === 'depth-partial')); near(n.liquidity.spreadBps, 10, 0.05); assert.equal(n.liquidity.feeBps, 4.9);
+  // the next one is on its deepest pool alone: the figure is a floor, the pools are not compared, the fee is not known, and the row says all of it
+  assert.deepEqual([t.liquidity.complete, t.liquidity.pools, t.liquidity.buySideUsd, t.liquidity.sellSideUsd, t.liquidity.exact, t.liquidity.spreadBps, t.liquidity.feeBps], [false, 1, 800_000, 700_000, true, 0, null]);
+  const flag = t.flags.find(f => f.code === 'depth-partial'); assert.equal(flag.level, 'info'); assert.match(flag.text, /Only its deepest pool is counted/); assert.equal(t.level, 'ok', 'a note, not a warning: the floor errs on the side of no');
+  assert.equal(t.premiumBps, 35, 'the premium does not wait for the census'); assert.deepEqual([b1.summary.counted, b1.sources.pools.counted, b1.sources.pools.of, b1.sources.pools.read, b1.sources.pools.requests], [1, 1, 6, 3, 1]);
+  // the gate on the floor: a size the full depth would carry is refused here. It never says yes to more than it has seen
+  assert.equal(C.gate(t, { sizeUsd: 9000, capBps: 200 }).ok, false); assert.equal(C.gate(t, { sizeUsd: 9000, capBps: 200 }).reasons[0].code, 'impact');
+  // each board the census moves on by PARITY_CENSUS_STEP
+  clock += 21_000; const b2 = await P.board(); const t2 = rowOf(b2, 'TSLAx'); assert.deepEqual([t2.liquidity.complete, t2.liquidity.pools, t2.liquidity.buySideUsd, t2.liquidity.sellSideUsd], [true, 2, 1_100_000, 1_000_000]); near(t2.liquidity.spreadBps, 10, 0.05); assert.equal(b2.summary.counted, 2); assert.equal(C.gate(t2, { sizeUsd: 9000, capBps: 200 }).ok, true);
+  for (let i = 0; i < 4; i++) { clock += 21_000; await P.board(); } const b6 = await P.board(); assert.equal(b6.summary.counted, 6); assert.ok(b6.rows.every(r => r.liquidity.complete && !r.flags.some(f => f.code === 'depth-partial')));
+  // QUIETx's only pool has not traded for three days: listed, not counted, as before
+  assert.deepEqual(rowOf(b6, 'QUIETx').flags.filter(f => f.level === 'block').map(f => f.code).sort(), ['no-depth', 'no-trades']);
+});
+
+test('the pool census: a caller names the tokens it is about to judge and they are counted first', async () => {
+  const { calls } = world({ env: { PARITY_CENSUS_STEP: '1' } }); const b1 = await P.board(); assert.equal(rowOf(b1, 'TSLAx').liquidity.complete, false); assert.equal(rowOf(b1, 'SPLTx').liquidity.complete, false);
+  const lists = () => calls.filter(c => /\/tokens\/[^/]+\/pools$/.test(c.path)).map(c => c.path.split('/').at(-2));
+  const b2 = await P.board({ need: [MINTS.TSLAx, MINTS.SPLTx, MINTS.NVDAx, 'not a mint'] }); assert.deepEqual(lists().slice(1, 3).sort(), [MINTS.SPLTx, MINTS.TSLAx].sort(), 'only the two it had not counted, and nothing for what is not an address'); assert.deepEqual(lists().slice(3), [MINTS.SPYx], 'and the board built on them takes its own step, the next token in line');
+  assert.equal(rowOf(b2, 'TSLAx').liquidity.complete, true); assert.equal(rowOf(b2, 'TSLAx').liquidity.pools, 2); assert.equal(rowOf(b2, 'SPLTx').liquidity.complete, true); assert.notEqual(b2, b1, 'the board was built again on their pools, inside PARITY_BOARD_SEC');
+  const n = calls.length; const b3 = await P.board({ need: [MINTS.TSLAx, MINTS.SPLTx] }); assert.equal(calls.length, n); assert.equal(b3, b2, 'counted already: the board in memory is the answer');
+});
+
+test('the pool census is bounded, can be turned off, and a failure is a floor, never a guess', async () => {
+  // PARITY_POOLS_MAX: the busiest tokens first, a token is in with all its counted pools or not at all
+  world({ env: { PARITY_POOLS_MAX: '4' } }); const b = await P.board(); assert.deepEqual(b.rows.filter(r => r.liquidity.complete).map(r => r.symbol), ['NVDAx', 'SPYx'], 'three pools, then the next token that still fits'); assert.equal(b.sources.pools.read, 4); assert.equal(rowOf(b, 'TSLAx').liquidity.pools, 1);
+  // PARITY_POOLS_MAX=0: the board stands on each token's deepest pool and asks for nothing more; the token's own page still counts every pool
+  const off = world({ env: { PARITY_POOLS_MAX: '0' } }); const b0 = await P.board(); assert.ok(b0.rows.every(r => !r.liquidity.complete)); assert.equal(off.calls.filter(c => c.path.includes('/pools')).length, 0); assert.equal(b0.summary.counted, 0);
+  const d = await P.assetDetail('TSLAx'); assert.deepEqual([d.row.liquidity.complete, d.row.liquidity.pools, d.pools.length, d.depth.buySideUsd], [true, 2, 2, 1_100_000]); assert.ok(!d.row.flags.some(f => f.code === 'depth-partial'));
+  clock += 21_000; assert.ok((await P.board()).rows.every(r => !r.liquidity.complete), 'and the page does not turn the census on');
+  // a token whose list cannot be read stays on its deepest pool, the board says why, and the list is asked again ten minutes later, not on every board
+  const f = world({ fail: p => (p.endsWith(`/tokens/${MINTS.TSLAx}/pools`) ? { status: 500, body: { error: 'boom' } } : null) }); const bf = await P.board(); const asks = () => f.calls.filter(c => c.path.endsWith(`/tokens/${MINTS.TSLAx}/pools`)).length; const first = asks();
+  assert.equal(rowOf(bf, 'TSLAx').liquidity.complete, false); assert.equal(rowOf(bf, 'TSLAx').liquidity.buySideUsd, 800_000); assert.equal(rowOf(bf, 'NVDAx').liquidity.complete, true); assert.match(bf.sources.pools.error, /answered 500/); assert.equal(bf.summary.counted, 5);
+  clock += 61_000; await P.board(); assert.equal(asks(), first, 'not again a minute later'); clock += 600_000; await P.board(); assert.ok(asks() > first, 'again after ten minutes');
+  // the pools cannot be read by address at all: every row falls back to its deepest pool, and the board still stands
+  world({ fail: p => (p.includes('/pools/multi/') ? { status: 500, body: { error: 'boom' } } : null) }); const bp = await P.board(); assert.equal(bp.rows.length, 6); assert.deepEqual(bp.rows.filter(r => !r.liquidity.complete).map(r => r.symbol), ['NVDAx', 'TSLAx'], 'a token whose one pool is the deepest is whole without the read by address'); assert.equal(rowOf(bp, 'NVDAx').liquidity.buySideUsd, 1_100_000); assert.equal(rowOf(bp, 'NVDAx').premiumBps, -10.7528); assert.match(bp.sources.coingecko.errors.join(' '), /answered 500/);
+  // read once, then down: the last pools are served inside their stale window, and every row that leans on them says the data is not live
+  let down = false; world({ fail: p => (down && p.includes('/pools/multi/') ? { status: 500, body: { error: 'boom' } } : null) }); await P.board(); down = true; clock += 61_000; const bs = await P.board();
+  assert.equal(bs.sources.coingecko.stale, true); assert.ok(rowOf(bs, 'NVDAx').flags.some(f => f.code === 'stale-data')); assert.equal(C.gate(rowOf(bs, 'NVDAx'), { sizeUsd: 100, capBps: 200 }).ok, false); assert.ok(!rowOf(bs, 'SPYx').flags.some(f => f.code === 'stale-data'), 'a token with one pool leans on the fresh read alone');
+});
+
+test('a token the directory lists and Coingecko has no pool for is shown without a price, and is never asked for its pools', async () => {
+  // Ondo's Tesla token is in the directory here and not in what Coingecko answers
+  const listed = [...UNIVERSE, { sym: 'TSLAon', name: 'Tesla (Ondo Tokenized Stock)', issuer: 'ondo', under: 'TSLA', underName: 'Tesla Inc', decimals: 9, stock: 400, premiumBps: 5, m: 1.0, vol: 1000, pools: [] }];
+  const { calls } = world({ listed }); const b = await P.board(); assert.equal(b.rows.length, 7); const o = rowOf(b, 'TSLAon');
+  assert.deepEqual(o.flags.filter(f => f.level === 'block').map(f => f.code).sort(), ['no-depth', 'no-price']); assert.equal(o.premiumBps, null, 'no price, so no gap: nothing is made up'); assert.equal(o.level, 'avoid');
+  assert.deepEqual([b.summary.tokens, b.summary.priced, b.summary.counted, b.sources.pools.counted, b.sources.pools.of], [7, 6, 6, 6, 7]);
+  for (let i = 0; i < 3; i++) { clock += 700_000; await P.board(); } assert.equal(calls.filter(c => c.path.endsWith(`/tokens/${MINTS.TSLAon}/pools`)).length, 0, 'not on the first board, and not half an hour later');
+  await P.board({ need: [MINTS.TSLAon, MINTS.NVDAx] }); assert.equal(calls.filter(c => c.path.endsWith(`/tokens/${MINTS.TSLAon}/pools`)).length, 0, 'nor when a caller names it');
+});
+
+test('the pictures of the tokens on the desk are named to the server, so its logo route serves them', async () => {
+  world(); assert.deepEqual(P.logoUrls(), [], 'before the directory is read there is nothing to vouch for');
+  await P.board(); const urls = P.logoUrls(); assert.equal(urls.length, 6); assert.ok(urls.includes('https://static.example/NVDAx.webp')); assert.ok(urls.every(u => /^https:\/\//.test(u)));
+  // only a real host name over https: never an address inside the network, whatever a directory row says
+  const odd = [{ ...UNIVERSE[0], icon: 'https://127.0.0.1/secret.png' }, { ...UNIVERSE[1], icon: 'https://localhost/x.png' }, { ...UNIVERSE[2], icon: 'http://plain.example/a.png' }, { ...UNIVERSE[3], icon: '' }, { ...UNIVERSE[4], icon: 'https://cdn.example.org/ok.png' }];
+  world({ universe: odd }); await P.board(); assert.deepEqual(P.logoUrls(), ['https://cdn.example.org/ok.png'], 'an IP literal, a bare host, plain http and an empty address are not vouched for');
+});
+
+test('on a free Demo key the desk keeps itself small: fewer tokens, slower refreshes, a small census, no sampling', async () => {
+  const pick = c => [c.demo, c.maxAssets, c.priceMs / 1000, c.sampleSec, c.poolsMs / 1000, c.poolsPerToken, c.poolsMax, c.censusStep, c.censusMs / 3_600_000];
+  assert.deepEqual(pick(P.parityConfig({ COINGECKO_API_KEY: KEY })), [false, 100, 30, 120, 60, 5, 200, 8, 6]);
+  assert.deepEqual(pick(P.parityConfig({ COINGECKO_API_KEY: KEY, COINGECKO_API_PLAN: 'demo' })), [true, 30, 60, 0, 120, 3, 30, 2, 24], '10,000 calls a month and about 30 a minute');
+  assert.deepEqual(pick(P.parityConfig({ COINGECKO_API_PLAN: 'demo', PARITY_MAX_ASSETS: '80', PARITY_POOLS_MAX: '0', PARITY_SAMPLE_SEC: '300' })).slice(1, 7), [80, 60, 300, 120, 3, 0], 'each is still a setting');
+  // the same desk on a Demo key: its own host and header, the first board with two tokens counted, and nine requests in all
+  const { calls } = world({ env: { COINGECKO_API_PLAN: 'demo' } }); const b = await P.board(); const cg = calls.filter(c => c.path.startsWith('/onchain') || c.path.startsWith('/rwas'));
+  assert.ok(cg.every(c => c.headers['x-cg-demo-api-key'] === KEY && !c.headers['x-cg-pro-api-key'])); assert.equal(b.rows.length, 6); assert.equal(b.summary.counted, 2); assert.equal(rowOf(b, 'NVDAx').liquidity.pools, 3); assert.equal(rowOf(b, 'SPYx').liquidity.complete, false); assert.equal(cg.length, 1 + 3 + 2 + 1);
+  clock += 21_000; await P.board(); clock += 21_000; await P.board(); assert.equal(calls.filter(c => c.path.includes('/tokens/multi/')).length, 1, 'prices are good for a minute on Demo');
+  // the usage endpoint is for paid plans: the status does not spend a call on being refused
+  const st = await P.status(); assert.deepEqual([st.plan, st.key, st.keyError], ['demo', null, 'A Demo key has no usage endpoint.']); assert.equal(calls.filter(c => c.path === '/key').length, 0); assert.deepEqual([st.census.perBoard, st.census.everyHours, st.census.poolsMax], [2, 24, 30]);
+});
+
+test('a pool against a token nobody pays with is listed and counted nowhere, and a price that comes from one is not bought against', async () => {
+  // SPLTx gets a second pool, deeper than its real one and 2.5% off it, against a made-up token: Coingecko would rank it first
+  const JUNK = 'JunkFixtureToken1111111111111111111111111111'; const universe = UNIVERSE.map(u => (u.sym === 'SPLTx' ? { ...u, pools: [...u.pools, ['orca', 500_000, 500_000, 250, 30, 0.3, JUNK]] } : u));
+  world({ universe }); const b = await P.board(); const s = rowOf(b, 'SPLTx');
+  assert.deepEqual([s.liquidity.pools, s.liquidity.buySideUsd, s.liquidity.sellSideUsd, s.liquidity.spreadBps, s.liquidity.complete], [1, 300_000, 300_000, 0, true], 'the depth is the real pool\'s alone, and the odd pool opens no spread');
+  assert.deepEqual(s.flags.filter(f => f.level === 'block').map(f => f.code), ['price-pool']); assert.equal(s.level, 'avoid'); assert.equal(s.premiumBps, 12, 'the gap is still shown: the row says why it is not to be trusted');
+  assert.equal(b.sources.pools.read, 9, 'the census does not spend a slot on a pool it will not count'); assert.deepEqual([b.summary.avoid, b.summary.ok], [2, 3]);
+  const d = await P.assetDetail('SPLTx'); assert.equal(d.pools.length, 2); const odd = d.pools.find(p => p.against === JUNK), real = d.pools.find(p => p.against === 'USDC');
+  assert.deepEqual([odd.counted, odd.out, real.counted, real.out], [false, 'quote', true, '']); assert.deepEqual([d.depth.pools, d.depth.buySideUsd, d.consensus.pools, d.consensus.spreadBps], [1, 300_000, 1, 0]); assert.ok(d.row.flags.some(f => f.code === 'price-pool'));
+  const buy = await P.prepareBuy({ sender: WALLET, asset: 'SPLTx', amount: '100', capBps: 2000 }).catch(e => e); assert.equal(buy.code, 'GATE'); assert.ok(buy.guard.reasons.some(r => r.code === 'price-pool'), 'the guarded buy refuses it in words');
+  // an operator who knows the token names it: the pool then counts, and what it does to the spread is said
+  world({ universe, env: { PARITY_QUOTE_MINTS: `${JUNK}, not-a-mint` } }); const b2 = await P.board(); const s2 = rowOf(b2, 'SPLTx');
+  assert.deepEqual([s2.liquidity.pools, s2.liquidity.buySideUsd], [2, 800_000]); assert.ok(!s2.flags.some(f => f.code === 'price-pool')); assert.deepEqual(s2.flags.filter(f => f.level === 'warn').map(f => f.code), ['pools-apart']); assert.equal(b2.sources.pools.read, 10);
+  // before the census reaches the token its row stands on that deepest pool alone, which does not count: nothing is sized on it, and the row says the others are still to be read
+  world({ universe, env: { PARITY_CENSUS_STEP: '1' } }); const s3 = rowOf(await P.board(), 'SPLTx'); assert.deepEqual([s3.liquidity.pools, s3.liquidity.complete, s3.level], [0, false, 'avoid']); assert.match(s3.flags.find(f => f.code === 'no-depth').text, /still to be read/);
+  // the names the desk counts as money
+  assert.deepEqual(Object.values(P.QUOTE_TOKENS).sort(), ['JupUSD', 'PYUSD', 'SOL', 'USD1', 'USDC', 'USDG', 'USDS', 'USDT']); assert.ok(Object.keys(P.QUOTE_TOKENS).every(m => /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(m)), 'each is a mint address'); assert.equal(P.QUOTE_TOKENS[P.USDT], 'USDT'); assert.equal(P.USDT, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'); assert.ok(P.parityConfig().quotes.has(JUNK) === false);
+});
+
+test('three readings of one pool are laid over one another, and none wipes what another knew', async () => {
+  assert.deepEqual(P.over({ a: 1, b: 2, c: 'x', w: { h1: 5, h24: 9 }, list: [1] }, { a: null, b: undefined, c: '', d: 0, w: { h1: null, h24: 12 }, list: [2, 3] }), { a: 1, b: 2, c: 'x', d: 0, w: { h1: 5, h24: 12 }, list: [2, 3] }, 'null, a missing key and an empty string never overwrite; a zero does');
+  assert.deepEqual(P.over(null, { a: 1 }), { a: 1 }); assert.deepEqual(P.over({ a: 1 }, null), { a: 1 });
+  world(); const d = await P.assetDetail('NVDAx');
+  // the time of the last trade comes from the board's read of the deepest pool: no pool endpoint sends one
+  assert.deepEqual(d.pools.map(p => p.lastTradeAt), [NOW - 20, null, null]); assert.deepEqual(d.pools.map(p => [p.tradedWithinS, p.idle24h]), [[300, false], [300, false], [900, false]], 'the others are judged by their trade counts');
+  // what each holds and its fee come from the read by address, the list and the names from the page of pools
+  assert.deepEqual(d.pools.map(p => [p.buySideUsd, p.sellSideUsd, p.feePct, p.dex]), [[1_100_000, 900_000, 0.04, 'Raydium (CLMM)'], [400_000, 400_000, 0.05, 'Orca'], [160_000, 150_000, 0.1, 'Meteora DLMM']]); assert.equal(d.row.lastTradeAt, NOW - 20); assert.equal(d.row.quietS, 20);
+  // the read by address fails: the list still stands on prices and reserves, the deepest pool keeps its composition from the board, the rest is half its reserve a side, and the page says the depth is estimated
+  world({ fail: p => (p.includes('/pools/multi/') ? { status: 500, body: { error: 'boom' } } : null) }); const e = await P.assetDetail('NVDAx'); assert.equal(e.pools.length, 3);
+  assert.deepEqual(e.pools.map(p => [p.buySideUsd, p.sellSideUsd, p.feePct]), [[1_100_000, 900_000, null], [null, null, null], [null, null, null]]); assert.deepEqual([e.depth.buySideUsd, e.depth.sellSideUsd, e.depth.exact, e.depth.pools], [1_100_000 + 400_000 + 155_000, 900_000 + 400_000 + 155_000, false, 3]); assert.ok(e.row.flags.some(f => f.code === 'depth-estimated'));
+  // a pool nobody has traded for three days is listed and not counted: the board's read says when it last traded, and its empty trade counts say the same
+  world(); const q = await P.assetDetail('QUIETx'); assert.deepEqual([q.pools[0].lastTradeAt === NOW - 3 * 86_400, q.pools[0].idle24h, q.pools[0].tradedWithinS, q.pools[0].counted, q.depth.pools], [true, true, null, false, 0]);
+});
+
+test('the multiplier: the chain leads, the directory stands in, and a disagreement is said', async () => {
+  // the chain cannot be read: the directory's multiplier is used and the board says where it came from, with no RPC address in the words
+  world({ accountsFail: true }); let b = await P.board(); assert.equal(rowOf(b, 'NVDAx').multiplier.source, P.SOURCES.directory); assert.equal(rowOf(b, 'NVDAx').premiumBps, -10.7528); assert.equal(b.sources.multipliers.from, P.SOURCES.directory); assert.match(b.sources.multipliers.error, /429 from \(rpc\)/); assert.ok(!JSON.stringify(b).includes('SECRET'));
+  // PARITY_RPC_URL=off: the chain is not asked at all
+  world({ env: { PARITY_RPC_URL: 'off' }, accountsFail: true }); b = await P.board(); assert.equal(b.sources.multipliers.error, ''); assert.equal(rowOf(b, 'SPLTx').premiumBps, 12);
+  // the directory is a dividend behind the chain: the chain's multiplier is used, and the row says the two differ
+  world(); const stale = UNIVERSE.map(u => (u.sym === 'SPYx' ? { ...u, m: 1.0095, raw: rawOf(u) } : u)); const up = upstream({ universe: stale }); P._deps.fetchJson = async url => up(String(url)).body;
+  b = await P.board(); const s = rowOf(b, 'SPYx'); assert.equal(s.multiplier.value, 1.0105); assert.equal(s.premiumBps, -40); assert.ok(s.flags.some(f => f.code === 'multiplier-mismatch')); assert.equal(s.level, 'caution');
+});
+
+test('a second reference: Pyth leads in the regular session and the directory is the cross-check', async () => {
+  world({ env: { PYTH_API_KEY: 'pyth-test-key' } }); const hermes = []; const up = upstream({});
+  P._deps.fetchJson = async (url, opts) => { const u = new URL(url); if (u.hostname === 'hermes.pyth.network') { hermes.push({ path: u.pathname, auth: opts?.headers?.authorization });
+      if (u.pathname === '/v2/price_feeds') return [{ id: 'aa'.repeat(32), attributes: { symbol: 'Equity.US.NVDA/USD' } }, { id: 'bb'.repeat(32), attributes: { symbol: 'Equity.US.TSLA/USD' } }, { id: 'cc'.repeat(32), attributes: { symbol: 'Equity.Index.TSLA/USD' } }];
+      return { parsed: [{ id: 'aa'.repeat(32), price: { price: '15620000', conf: '4000', expo: -5, publish_time: NOW - 3 } }, { id: 'bb'.repeat(32), price: { price: '40400000', conf: '9000', expo: -5, publish_time: NOW - 2 } }] }; }
+    return up(String(url)).body; };
+  const b = await P.board(); const n = rowOf(b, 'NVDAx'); assert.equal(n.reference.source, 'Pyth'); assert.equal(n.reference.usd, 156.2); assert.equal(n.reference.ageS, 3); near(n.reference.confBps, 2.6, 0.05); assert.equal(n.reference.check.source, P.SOURCES.directory); near(n.reference.check.disagreeBps, -0.4, 0.05);
+  near(n.premiumBps, (156.02604757788444 / 156.2 - 1) * 1e4, 0.06); assert.ok(hermes.every(h => h.auth === 'Bearer pyth-test-key')); assert.equal(b.sources.pyth.prices, 2);
+  // the two references are 1% apart on TSLA (404 against 400): the row says so and the gate will not buy on it
+  const t = rowOf(b, 'TSLAx'); assert.ok(t.flags.some(f => f.code === 'reference-disagree')); assert.equal(C.gate(t, { sizeUsd: 100, capBps: 500, session: b.session }).ok, false);
+  // a key that Hermes refuses is a note in the status, not a broken board
+  world({ env: { PYTH_API_KEY: 'bad' } }); const up2 = upstream({}); P._deps.fetchJson = async url => { if (new URL(url).hostname === 'hermes.pyth.network') throw new Error('hermes.pyth.network answered 401'); return up2(String(url)).body; };
+  const b2 = await P.board(); assert.equal(rowOf(b2, 'NVDAx').reference.source, P.SOURCES.directory); assert.match(b2.sources.pyth.error, /401/);
+});
+
+test('one token in full: every pool at its own premium, the depth, the siblings, the venues', async () => {
+  world(); const d = await P.assetDetail('NVDA'); assert.equal(d.row.symbol, 'NVDAx', 'asked by the share, answered with the deepest token that tracks it'); assert.equal(d.row.premiumBps, -10.7528);
+  assert.equal(d.pools.length, 3); assert.deepEqual(d.pools.map(p => p.dex), ['Raydium (CLMM)', 'Orca', 'Meteora DLMM']); assert.deepEqual(d.pools.map(p => p.premiumBps), [-10.75, -6.76, -16.75]); // the pool price is the token's, 4 bps over it, 6 bps under it
+  assert.deepEqual(d.pools.map(p => [p.buySideUsd, p.sellSideUsd, p.feePct]), [[1_100_000, 900_000, 0.04], [400_000, 400_000, 0.05], [160_000, 150_000, 0.1]]); assert.ok(d.pools.every(p => p.counted));
+  assert.equal(d.consensus.pools, 3); near(d.consensus.spreadBps, 10, 0.05); assert.deepEqual([d.depth.buySideUsd, d.depth.sellSideUsd, d.depth.exact], [1_660_000, 1_450_000, true]); assert.deepEqual(d.depth.ladder.find(l => l.budgetBps === 50), { budgetBps: 50, buyUsd: 8300, sellUsd: 7286.43 });
+  // candles and trades are per share: divided by the multiplier
+  assert.equal(d.candles.length, 48); assert.equal(d.candles.at(-1).c, 156.02604757788444); assert.equal(d.trades.length, 6); assert.equal(d.trades[0].shareUsd, 156.02604757788444); assert.equal(d.trades[0].side, 'buy');
+  assert.deepEqual([d.token.gtScore, d.token.holders], [86.5, 234_472]); assert.equal(d.rwa.id, 'nvda'); assert.deepEqual(d.rwa.siblings.map(s => [s.symbol, s.self, s.onBoard]), [['NVDAX', true, true]]); assert.equal(d.venues[0].venue, 'Kraken'); assert.deepEqual(d.errors, {});
+  // Tesla has three wrappers: two on Solana, one of them on the board
+  const t = await P.assetDetail('TSLAx'); assert.deepEqual(t.rwa.siblings.map(s => [s.symbol, s.issuer, s.onBoard, s.premiumBps]), [['TSLAX', 'xStocks', true, 35], ['TSLAON', 'Ondo', false, null]]); assert.equal(t.rwa.tokens, 3);
+  // TSLAx's second pool lists the token as its quote: its premium and depth are still the token's
+  assert.equal(t.pools[0].premiumBps, 35); near(t.pools[1].premiumBps, 45.035, 0.0051, 'its second pool is 10 bps dearer: 1.0035 × 1.001 − 1'); assert.deepEqual([t.pools[1].buySideUsd, t.pools[1].sellSideUsd], [300_000, 300_000]);
+  await assert.rejects(P.assetDetail('DOGE'), e => e.statusCode === 404 && /not on the desk/.test(e.message));
+  // one part failing does not take the page down: it is named, the rest stands
+  world({ fail: p => (p.endsWith('/info') ? { status: 500, body: 'boom' } : null) }); const part = await P.assetDetail('NVDAx'); assert.equal(part.token, null); assert.match(part.errors.info, /answered 500/); assert.equal(part.pools.length, 3);
+});
+
+test('sizing: what a size costs on the token\'s pools, and whether the gate lets it through', async () => {
+  world(); const small = await P.sizeFor({ asset: 'NVDAx', usd: 1000 }); assert.equal(small.impactBps, 6.02); assert.equal(small.effectiveBps, -4.74); /* 0.99892472 × 1.00060241 − 1 = −4.7352 bps */ assert.equal(small.gate.ok, true); assert.equal(small.feeBps, 4.9); // 1000 / 1.66M; the fee is weighted by depth: (0.04 × 2.0M + 0.05 × 0.8M + 0.1 × 0.31M) / 3.11M = 0.0486%
+  const big = await P.sizeFor({ asset: 'NVDAx', usd: 8300 }); assert.equal(big.impactBps, 50); assert.equal(big.effectiveBps, 39.19); assert.equal(big.gate.ok, false); assert.deepEqual(big.gate.reasons.map(r => r.code), ['over-cap']);
+  const sell = await P.sizeFor({ asset: 'NVDAx', usd: 14_500, side: 'sell' }); assert.equal(sell.impactBps, 99.01); assert.equal(sell.gate, null); assert.equal(sell.effectiveBps, -109.66); // 14,500 / 1,464,500
+  await assert.rejects(P.sizeFor({ asset: 'NVDAx', usd: 0 }), /usd/); assert.equal((await P.sizeFor({ asset: 'QUIETx', usd: 100 })).gate.ok, false);
+});
+
+test('the guarded buy: built only under the cap, and the chain is told the cap', async () => {
+  const { swaps } = world({ impactBps: 3 }); const r = await P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '1000', capBps: 25 });
+  assert.equal(r.transactionBase64, 'AQAB-fixture-transaction'); assert.equal(r.guard.ok, true); assert.equal(r.guard.paidUsd, 1000.1, '1,000 USDC at Coingecko\'s 1.0001');
+  assert.equal(r.guard.quotePremiumBps, -7.76, '−10.75 at the pool, 3 bps of impact: 0.998925 × 1.0003 − 1'); assert.equal(r.guard.slippageBps, 32, 'the room under +25 bps, not the 100 asked for'); assert.ok(r.guard.worstPremiumBps <= 25 && r.guard.worstPremiumBps > 23, `the worst fill the chain allows is under the cap: ${r.guard.worstPremiumBps}`);
+  assert.deepEqual(swaps, [{ owner: WALLET, inputMint: USDC, outputMint: MINTS.NVDAx, amountInRaw: '1000000000', slippageBps: 32 }]); near(r.quote.shares, r.quote.tokens * 1.001701196801074, 1e-9); assert.match(r.warnings[0], /The share can move before the swap lands/);
+  // paid with SOL: valued at Coingecko's price of SOL
+  const sol = await P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '2', payWith: 'sol', capBps: 25 }); assert.equal(sol.guard.paidUsd, 441); assert.equal(swaps[1].inputMint, WSOL); assert.equal(swaps[1].amountInRaw, '2000000000');
+  // Jupiter's own quote is over the cap: nothing is built
+  world({ impactBps: 60 }); await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '1000', capBps: 25 }), e => e.code === 'OVER_CAP' && e.statusCode === 409 && e.guard.ok === false && e.guard.quotePremiumBps === 49.18 && /fills \+49 bps against the share: the cap is \+25 bps/.test(e.message));
+  // a discount is asked for and the quote leaves no room for a swap to land
+  const w = world({ impactBps: 3 }); await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '1000', capBps: -5 }), e => e.code === 'NO_ROOM' && /2 bps of room/.test(e.message)); assert.equal(w.swaps.length, 0);
+  // the gate comes first: a size that moves the price is refused before Jupiter is asked
+  await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '60000', capBps: 25 }), e => e.code === 'GATE' && e.guard.reasons.some(x => x.code === 'impact'));
+  await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'QUIETx', amount: '10', capBps: 500 }), e => e.code === 'GATE');
+  // a thin token ($12,000 on the buy side) may be bought small, and not at a size that moves it: $500 is 4% of that depth
+  assert.equal((await P.prepareBuy({ sender: WALLET, asset: 'ANT', amount: '10', capBps: 25 })).guard.ok, true); await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'ANT', amount: '500', capBps: 500 }), e => e.code === 'GATE' && e.guard.reasons.map(x => x.code).join() === 'impact');
+  await assert.rejects(P.prepareBuy({ sender: 'nope', asset: 'NVDAx', amount: '10' }), /sender/); await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '10', payWith: 'BONK' }), /USDC, SOL or USDT/); await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '-1' }), /amount/);
+  // the demo checks the gate and builds nothing
+  const demo = await P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '100', capBps: 25 }, { demo: true }); assert.equal(demo.demo, true); assert.equal(demo.transactionBase64, undefined); assert.equal(demo.guard.ok, true); assert.equal(w.swaps.length, 1, 'only the small ANT buy above was built');
+});
+
+test('outside the regular session a buy is refused unless the buyer allows the session', async () => {
+  world(); clock = (NOW + 2 * 3600) * 1000; // 17:00 in New York: after hours
+  await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '100', capBps: 25 }), e => e.code === 'GATE' && e.guard.reasons.map(x => x.code).join() === 'session' && /After hours: buying is set to regular session only/.test(e.message));
+  const ok = await P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '100', capBps: 25, sessions: 'regular,post' }); assert.equal(ok.guard.ok, true); assert.equal(ok.guard.session, 'post'); assert.match(ok.warnings[1], /After hours/);
+  const b = await P.board(); assert.ok(b.rows.find(r => r.symbol === 'NVDAx').flags.some(f => f.code === 'off-hours'));
+});
+
+test('a wallet\'s tokenized stocks: tokens, the shares they stand for, the market against par', async () => {
+  world(); const w = await P.walletView(WALLET); assert.deepEqual(w.rows.map(r => r.symbol), ['SPYx', 'NVDAx'], 'only what is on the desk, the largest first');
+  const n = w.rows[1]; assert.equal(n.tokens, 10); near(n.shares, 10.01701196801074, 1e-9); near(n.marketUsd, 1562.9147859, 1e-6); near(n.parUsd, 10.01701196801074 * 156.194, 1e-6); near(n.gapUsd / n.parUsd * 1e4, -10.7528, 0.001, 'the gap is the premium');
+  const s = w.rows[0]; near(s.shares, 2.5 * 1.0105, 1e-9); near(s.gapUsd / s.parUsd * 1e4, -40, 0.001); near(w.totals.gapUsd, n.gapUsd + s.gapUsd, 1e-9); await assert.rejects(P.walletView('nope'), /wallet address/);
+});
+
+test('when a source is down the desk says so and never invents: stale is labelled, nothing is nothing', async () => {
+  // no key: nothing is asked, nothing is shown
+  world({ env: { COINGECKO_API_KEY: '' } }); await assert.rejects(P.board(), e => e instanceof CG.CgError && e.code === 'NO_KEY'); const st0 = await P.status(); assert.equal(st0.configured, false); assert.equal(st0.key, null);
+  // the directory never answered: there is no universe to show
+  world(); P._deps.fetchJson = async () => { throw new Error('datapi.jup.ag did not answer (timeout)'); }; await assert.rejects(P.board(), e => e.code === 'NO_DIRECTORY' && e.statusCode === 503);
+  // the directory answered once, then went down: the last list is kept, the references age, and the regular session calls them stale
+  world(); let b = await P.board(); assert.equal(b.sources.directory.stale, false); const up = P._deps.fetchJson; P._deps.fetchJson = async () => { throw new Error('datapi.jup.ag answered 502'); };
+  clock += 400_000; b = await P.board({ force: true }); assert.equal(b.sources.directory.stale, true); assert.match(b.sources.directory.error, /502/); const n = rowOf(b, 'NVDAx'); assert.equal(n.reference.ageS, 436); assert.ok(n.flags.some(f => f.code === 'stale-reference')); assert.equal(C.gate(n, { sizeUsd: 10, capBps: 500, session: b.session }).ok, false);
+  P._deps.fetchJson = up;
+  // Coingecko went down after a good answer: the last figures are shown as stale and are not buyable; with no earlier answer there is no board
+  world(); await P.board(); CG._deps.fetch = async () => ({ ok: false, status: 500, statusText: '500', headers: { get: () => null }, text: async () => 'boom' }); clock += 60_000; b = await P.board({ force: true });
+  assert.equal(b.sources.coingecko.stale, true); assert.ok(rowOf(b, 'NVDAx').flags.some(f => f.code === 'stale-data')); assert.equal(C.gate(rowOf(b, 'NVDAx'), { sizeUsd: 10, capBps: 500, session: b.session }).ok, false);
+  world({ fail: p => (p.includes('/tokens/multi/') ? { status: 500, body: 'boom' } : null) }); await assert.rejects(P.board(), /Coingecko answered 500/);
+  // a restart while the directory is down: the copy on disk is the universe
+  world(); await P.board(); const dir = tmp; P._reset(); P._deps.dataDir = () => dir; P._deps.fetchJson = async () => { throw new Error('datapi.jup.ag answered 502'); }; b = await P.board(); assert.equal(b.rows.length, 6); assert.equal(b.sources.directory.stale, true); assert.equal((await P.status()).sources.directory.fromDisk, true);
+});
+
+test('the history is what the desk itself saw, and the status never carries the key', async () => {
+  world(); await P.board(); clock += 30_000; await P.board({ force: true }); clock += 30_000; await P.board({ force: true }); clock += 60_000; await P.board({ force: true });
+  const h = P.historyOf(MINTS.NVDAx); assert.equal(h.length, 3, 'one sample a minute at most'); assert.deepEqual(h[0], [NOW, -10.75, 156.026, 156.194]); assert.equal(h[2][0], NOW + 120);
+  const st = await P.status(); assert.equal(st.configured, true); assert.equal(st.plan, 'pro'); assert.equal(st.host, 'pro-api.coingecko.com'); assert.equal(st.key.plan, 'Analyst'); assert.equal(st.key.remainingThisMonth, 498_766); assert.equal(st.board.tokens, 6); assert.equal(st.basis.basis, 'raw'); assert.equal(st.sampler.tokensWithHistory, 6); assert.ok(st.usage.calls > 0);
+  assert.ok(!JSON.stringify(st).includes(KEY)); assert.ok(!JSON.stringify(await P.assetDetail('NVDAx')).includes(KEY));
+  // the configuration is read strictly
+  const c = P.parityConfig({ PARITY_MAX_ASSETS: '9999', PARITY_BOARD_SEC: '1', PARITY_HOLIDAYS: '2027-09-06, nonsense', PARITY_RPC_URL: 'off', SOLANA_RPC_URL: 'https://rpc.example' }); assert.deepEqual([c.maxAssets, c.boardMs, c.rpc, c.calendar.closed], [400, 5000, null, ['2027-09-06']]);
+  assert.equal(P.parityConfig({ SOLANA_RPC_URL: 'https://rpc.example' }).rpc, ''); assert.equal(P.parityConfig({}).rpc, 'https://api.mainnet-beta.solana.com'); assert.equal(P.parityConfig({}).calendar.closed.length, 10);
+  assert.equal(P.findRow((await P.board()).rows, '$nvdax').symbol, 'NVDAx'); assert.equal(P.findRow((await P.board()).rows, ''), null);
+});
+
+test('without a key, sizing and the guarded buy say the desk is not live, not that a token "cannot be valued"', async () => {
+  world({ env: { COINGECKO_API_KEY: '' } });
+  await assert.rejects(P.sizeFor({ asset: 'NVDAx', amount: '100', payWith: 'USDC' }), e => e instanceof CG.CgError && e.code === 'NO_KEY'); await assert.rejects(P.sizeFor({ asset: 'NVDAx', usd: 100 }), e => e.code === 'NO_KEY');
+  await assert.rejects(P.prepareBuy({ sender: WALLET, asset: 'NVDAx', amount: '100' }), e => e.code === 'NO_KEY' && !e.guard); assert.equal(await P.payPriceUsd(USDC), null, 'a price that cannot be read is null, never a guess');
+});

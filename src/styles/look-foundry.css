@@ -1,0 +1,350 @@
+/* ===================================================================================================================
+   ui.256 · LOOK: FOUNDRY · the control room
+   Ember as a plant. The chrome is a command rail with a row of station switches and the heat line; every surface is a
+   machined plate with two cut corners; titles and readouts are set in a condensed signage face. Same brand colors.
+   Everything here is scoped to html[data-look=foundry] and sits over the classic sheets, so nothing else changes.
+   =================================================================================================================== */
+html[data-look=foundry] {
+  --font: 'Barlow', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --disp: 'Big Shoulders Display Variable', 'Barlow', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --r: 0px; --rs: 2px; --rp: 3px; --sidebar: 0px; --topbar: 110px;
+  --cut: 11px; --cut-s: 7px;
+  --bg: #E4E3DF; --sur: #F3F2EF; --sur2: #EAE9E5; --sur3: #DCDAD4; --panel-soft: #EEEDE9;
+  --ink: #1B1D20; --ink2: #3F434A; --mut: #6E737B; --line: rgba(27, 29, 32, .13); --line2: rgba(27, 29, 32, .26);
+  --cta-ink: #1B0F08; --shadow: none; --shadow-card: none;
+  --led: var(--teal);
+}
+/* the classic sheet swaps the families for Chinese; the look keeps its own (the stacks above already fall back to the CJK faces) */
+html[data-look=foundry][lang="zh-CN"] { --font: 'Barlow', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif; --disp: 'Big Shoulders Display Variable', 'Barlow', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif; }
+html[data-look=foundry][lang="zh-CN"] h1, html[data-look=foundry][lang="zh-CN"] h2, html[data-look=foundry][lang="zh-CN"] .fd-station, html[data-look=foundry][lang="zh-CN"] .market-view-tabs > button { letter-spacing: 0; }
+html[data-look=foundry][data-theme=dark] {
+  --bg: #111214; --sur: #18191C; --sur2: #1E2023; --sur3: #272A2E; --panel-soft: #151618;
+  --ink: #F0EEE8; --ink2: #C6C3BC; --mut: #878C94; --line: rgba(240, 238, 232, .09); --line2: rgba(240, 238, 232, .22);
+  --up: #3FB8A7; --down: #F07A5C; --gold-ink: var(--gold); --orange-ink: var(--orange);
+  --shadow: none; --shadow-card: none;
+}
+html[data-look=foundry] body { font-size: 14px; line-height: 1.5; font-feature-settings: "tnum" 1, "ss01" 1; }
+html[data-look=foundry] h1, html[data-look=foundry] h2, html[data-look=foundry] h3, html[data-look=foundry] h4, html[data-look=foundry] .disp { font-family: var(--disp); letter-spacing: 0; font-variation-settings: normal; font-weight: 800; }
+html[data-look=foundry] ::selection { background: color-mix(in srgb, var(--coral) 45%, transparent); }
+html[data-look=foundry] :focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; border-radius: 2px; }
+html[data-look=foundry] button, html[data-look=foundry] a { transition: background .12s, border-color .12s, color .12s, box-shadow .12s; }
+
+/* ---------- the plate: two cut corners (top-left, bottom-right), a hairline, no shadow ---------- */
+html[data-look=foundry] .card, html[data-look=foundry] .market-card, html[data-look=foundry] .chart, html[data-look=foundry] .swap, html[data-look=foundry] .ticket,
+html[data-look=foundry] .page-hero, html[data-look=foundry] .platform-metrics, html[data-look=foundry] .activity-panel, html[data-look=foundry] .launch-callout,
+html[data-look=foundry] .feature-banner, html[data-look=foundry] .network-card, html[data-look=foundry] .stock-pair-card, html[data-look=foundry] .pair-selection,
+html[data-look=foundry] .discover-hero, html[data-look=foundry] .pair-ribbon, html[data-look=foundry] .pair-explainer, html[data-look=foundry] .market-empty,
+html[data-look=foundry] .tsp-tile, html[data-look=foundry] .live-wallet, html[data-look=foundry] .wmodal, html[data-look=foundry] .sheet.center,
+html[data-look=foundry] .market-table-scroll, html[data-look=foundry] .frail, html[data-look=foundry] .tbl .tr {
+  border-radius: 0 !important; box-shadow: inset 0 0 0 1px var(--line) !important; border-color: transparent !important;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+html[data-look=foundry] .market-card:hover, html[data-look=foundry] .stock-pair-card:hover, html[data-look=foundry] .feature-banner:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 55%, var(--line)) !important; transform: none; }
+html[data-look=foundry] .tsp-tile, html[data-look=foundry] .network-card, html[data-look=foundry] .tbl .tr { --cut: var(--cut-s); }
+html[data-look=foundry] .page-hero { border: 0; background: var(--sur); padding: 22px 26px 20px; margin: 18px 0 20px; }
+html[data-look=foundry] .page-hero:before { height: 3px; background: linear-gradient(90deg, var(--coral), var(--orange) 50%, var(--gold)); animation: none; opacity: 1; }
+html[data-look=foundry] .ph-glow, html[data-look=foundry] .ph-dots { display: none; }
+html[data-look=foundry] .ph-mark { border-radius: 2px; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: none; }
+html[data-look=foundry] .ph-mark:after { display: none; }
+html[data-look=foundry] .ph-eyebrow { font: 600 12px/1 var(--font); letter-spacing: 0; text-transform: none; color: var(--mut); gap: 8px; }
+html[data-look=foundry] .ph-eyebrow i { width: 7px; height: 7px; border-radius: 1px; background: var(--led); box-shadow: 0 0 6px var(--led); animation: fd-led 2.4s ease-in-out infinite; }
+html[data-look=foundry] .ph-copy h1, html[data-look=foundry] .page-heading h1, html[data-look=foundry] .discover-copy h1 { font-weight: 800; letter-spacing: .005em; line-height: .96; text-transform: uppercase; }
+html[data-look=foundry] .ph-copy h1 { font-size: clamp(34px, 3.4vw, 46px); }
+html[data-look=foundry] .ph-copy h1 em { font-style: normal; color: var(--coral); }
+html[data-look=foundry] .coral-dot { color: var(--coral); }
+html[data-look=foundry] .ph-stats > div { border-left: 1px solid var(--line2); padding: 2px 18px; }
+html[data-look=foundry] .ph-stats b { font-size: 26px; font-weight: 800; letter-spacing: .01em; line-height: 1; }
+html[data-look=foundry] .ph-stats span { font-size: 11px; }
+html[data-look=foundry] .ph-tab, html[data-look=foundry] .ph-tabs .ph-tab { border-radius: 2px; height: 32px; border: 1px solid var(--line2); background: transparent; color: var(--mut); font-weight: 600; letter-spacing: .01em; }
+html[data-look=foundry] .ph-tab.on { color: var(--ink); background: var(--sur2); border-color: var(--coral); box-shadow: inset 0 -2px 0 var(--coral); }
+
+/* ---------- the command rail ---------- */
+html[data-look=foundry] .ember-sidebar, html[data-look=foundry] .ember-topbar, html[data-look=foundry] .ember-mobile-tabs { display: none !important; }
+html[data-look=foundry] .skip-link { left: 16px; }
+html[data-look=foundry] .workspace-main { margin-left: 0; }
+html[data-look=foundry] .workspace-main > .wrap { max-width: 1560px; width: calc(100% - 48px); }
+html[data-look=foundry] .fd-rail { position: sticky; top: 0; z-index: 40; background: var(--bg); border-bottom: 1px solid var(--line2); isolation: isolate; }
+html[data-look=foundry] .fd-rail:after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--orange) 22%, transparent) 50%, transparent 70%); background-size: 60% 100%; background-repeat: no-repeat; background-position: -80% 0; animation: fd-sweep 1.4s cubic-bezier(.6, 0, .2, 1) .15s 1 both; }
+@keyframes fd-sweep { from { background-position: -80% 0; opacity: 1; } 85% { opacity: 1; } to { background-position: 180% 0; opacity: 0; } }
+html[data-look=foundry] .fd-row1 { display: flex; align-items: center; gap: 14px; height: 54px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+html[data-look=foundry] .fd-menu { display: none; width: 36px; height: 36px; place-items: center; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2); border-radius: 2px; }
+html[data-look=foundry] .fd-brand { display: flex; align-items: center; gap: 10px; color: var(--ink); flex: none; padding-right: 16px; border-right: 1px solid var(--line); height: 54px; }
+html[data-look=foundry] .fd-brand img { width: 28px; height: 32px; object-fit: contain; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--coral) 45%, transparent)); }
+html[data-look=foundry] .fd-brand span { font: 800 30px/1 var(--disp); letter-spacing: .02em; text-transform: uppercase; }
+html[data-look=foundry] .fd-brand em { font: 600 10px/1 var(--font); font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--mut); padding: 4px 6px; box-shadow: inset 0 0 0 1px var(--line2); border-radius: 2px; margin-top: 2px; }
+html[data-look=foundry] .fd-search { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; width: min(380px, 32vw); color: var(--mut); background: var(--sur); box-shadow: inset 0 0 0 1px var(--line); border-radius: 2px; font-size: 12.5px; text-align: left; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); }
+html[data-look=foundry] .fd-search:hover { box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink2); }
+html[data-look=foundry] .fd-search span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-look=foundry] .fd-search kbd { font: 600 11px/18px var(--font); min-width: 18px; text-align: center; box-shadow: inset 0 0 0 1px var(--line2); border-radius: 2px; padding: 0 5px; }
+html[data-look=foundry] .fd-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+html[data-look=foundry] .fd-actions .chain-pill, html[data-look=foundry] .fd-ember, html[data-look=foundry] .fd-demo, html[data-look=foundry] .fd-actions .theme-btn, html[data-look=foundry] .fd-actions .utility-button, html[data-look=foundry] .fd-actions .bell, html[data-look=foundry] .fd-actions .wallet-btn, html[data-look=foundry] .fd-actions .btn { border-radius: 2px !important; box-shadow: inset 0 0 0 1px var(--line2); border: 0; background: var(--sur); height: 36px; }
+html[data-look=foundry] .fd-actions .theme-btn { width: 36px; display: grid; place-items: center; color: var(--ink2); }
+html[data-look=foundry] .fd-ember { display: flex; align-items: center; gap: 7px; padding: 0 10px; font-size: 12px; color: var(--ink); }
+html[data-look=foundry] .fd-ember span { color: var(--coral); font-weight: 700; font-variant-numeric: tabular-nums; }
+html[data-look=foundry] .fd-demo { display: inline-flex; align-items: center; padding: 0 8px; font: 700 10px var(--font); letter-spacing: .12em; color: var(--gold-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent); }
+html[data-look=foundry] .fd-actions .wallet-btn, html[data-look=foundry] .fd-actions .btn-cta { background: var(--coral); color: var(--cta-ink); box-shadow: none; font-weight: 700; padding: 0 14px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); }
+html[data-look=foundry] .fd-row2 { display: flex; align-items: stretch; height: 38px; padding: 0 24px 0 12px; gap: 12px; }
+/* ui.274: the row never scrolls; the stations that do not fit fold into More (FoundryShell measures them) */
+html[data-look=foundry] .fd-stations { display: flex; align-items: stretch; overflow: hidden; flex: 1 1 auto; min-width: 0; }
+html[data-look=foundry] .fd-station { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 11px; color: var(--mut); font: 700 14px/1 var(--disp); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; flex: none; border-right: 1px solid var(--line); }
+@media (max-width: 1540px) { html[data-look=foundry] .fd-station > svg { display: none; } html[data-look=foundry] .fd-station { padding: 0 10px; letter-spacing: .04em; } }
+html[data-look=foundry] .fd-station:first-child { border-left: 1px solid var(--line); }
+html[data-look=foundry] .fd-station svg { opacity: .7; }
+html[data-look=foundry] .fd-station i { width: 6px; height: 6px; border-radius: 1px; background: var(--sur3); box-shadow: inset 0 0 0 1px var(--line2); flex: none; }
+html[data-look=foundry] .fd-station small, html[data-look=foundry] .fd-more-menu a.folded small { font: 700 8.5px/1 var(--font); letter-spacing: .06em; color: var(--coral); padding: 3px 3px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 45%, transparent); border-radius: 2px; }
+html[data-look=foundry] .fd-station:hover { color: var(--ink); background: var(--sur); }
+html[data-look=foundry] .fd-station.on { color: var(--ink); background: var(--sur); box-shadow: inset 0 -3px 0 var(--coral); }
+html[data-look=foundry] .fd-station.on i { background: var(--coral); box-shadow: 0 0 8px var(--coral); animation: fd-led 2.4s ease-in-out infinite; }
+html[data-look=foundry] .fd-station.on svg { opacity: 1; color: var(--coral); }
+html[data-look=foundry] .fd-row2-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+html[data-look=foundry] .fd-launch { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; font: 700 14px/1 var(--disp); letter-spacing: .06em; text-transform: uppercase; color: var(--coral); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 60%, transparent); border-radius: 2px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%); }
+html[data-look=foundry] .fd-launch:hover { background: var(--coral); color: var(--cta-ink); }
+html[data-look=foundry] .fd-more { position: relative; }
+html[data-look=foundry] .fd-more > button { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; color: var(--mut); font: 600 12px var(--font); }
+html[data-look=foundry] .fd-more > button.on { color: var(--ink); box-shadow: inset 0 -3px 0 var(--coral); }
+html[data-look=foundry] .fd-more > button b { font: 700 10px/1 var(--font); color: var(--coral); padding: 2px 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 45%, transparent); border-radius: 2px; }
+html[data-look=foundry] .fd-more-menu a.folded { font: 700 13px/1 var(--disp); letter-spacing: .05em; text-transform: uppercase; color: var(--ink2); }
+html[data-look=foundry] .fd-more-menu a.folded.on { color: var(--ink); box-shadow: inset 3px 0 0 var(--coral); }
+html[data-look=foundry] .fd-more-menu a.folded small { margin-left: auto; }
+html[data-look=foundry] .fd-more-sep { display: block; height: 1px; margin: 4px 2px; background: var(--line2); }
+html[data-look=foundry] .fd-more-menu { position: absolute; right: 0; top: 100%; min-width: 190px; background: var(--sur); box-shadow: inset 0 0 0 1px var(--line2); padding: 6px; display: none; z-index: 5; }
+html[data-look=foundry] .fd-more:hover .fd-more-menu, html[data-look=foundry] .fd-more:focus-within .fd-more-menu { display: grid; }
+html[data-look=foundry] .fd-more-menu a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; font-size: 13px; color: var(--ink2); }
+html[data-look=foundry] .fd-more-menu a:hover { background: var(--sur2); color: var(--ink); }
+/* the heat line */
+html[data-look=foundry] .fd-heat { display: flex; align-items: center; gap: 18px; height: 24px; padding: 0 24px; background: var(--sur); border-top: 1px solid var(--line); font-size: 11px; overflow: hidden; }
+html[data-look=foundry] .fd-meter { display: flex; align-items: center; gap: 8px; flex: none; color: var(--mut); font-weight: 600; }
+html[data-look=foundry] .fd-meter i { display: flex; gap: 2px; }
+html[data-look=foundry] .fd-meter b { width: 6px; height: 10px; background: var(--sur3); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=foundry] .fd-meter b.on { background: color-mix(in srgb, var(--teal) calc(100% - var(--i) * 4.2%), var(--coral)); box-shadow: 0 0 6px color-mix(in srgb, var(--coral) calc(var(--i) * 4%), transparent); }
+html[data-look=foundry] .fd-tape { flex: 1; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); position: relative; height: 24px; }
+html[data-look=foundry] .fd-tape-track { display: flex; align-items: center; gap: 26px; height: 24px; width: max-content; animation: fd-tape calc(var(--n) * 4s) linear infinite; }
+html[data-look=foundry] .fd-tape:hover .fd-tape-track { animation-play-state: paused; }
+@keyframes fd-tape { to { transform: translateX(-50%); } }
+html[data-look=foundry] .fd-tick { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--ink2); font-variant-numeric: tabular-nums; }
+html[data-look=foundry] .fd-tick b { color: var(--ink); font-weight: 700; }
+html[data-look=foundry] .fd-tick em { width: 6px; height: 6px; border-radius: 1px; background: var(--mut); }
+html[data-look=foundry] .fd-tick.k-buy em { background: var(--up); box-shadow: 0 0 5px var(--up); } html[data-look=foundry] .fd-tick.k-sell em { background: var(--down); box-shadow: 0 0 5px var(--down); }
+html[data-look=foundry] .fd-tick.k-burn em, html[data-look=foundry] .fd-tick.k-booster em { background: var(--coral); } html[data-look=foundry] .fd-tick.k-holders em, html[data-look=foundry] .fd-tick.k-lotto em, html[data-look=foundry] .fd-tick.k-jackpot em { background: var(--gold); }
+html[data-look=foundry] .fd-quiet { color: var(--mut); line-height: 24px; }
+html[data-look=foundry] .fd-readout { display: flex; gap: 18px; flex: none; color: var(--mut); }
+html[data-look=foundry] .fd-readout span { display: flex; gap: 6px; align-items: baseline; }
+html[data-look=foundry] .fd-readout b { color: var(--ink); font-variant-numeric: tabular-nums; }
+@keyframes fd-led { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+html[data-look=foundry] .fd-dock { display: none; }
+
+/* ---------- atoms: buttons, tags, chips, tabs, inputs, avatars ---------- */
+html[data-look=foundry] .btn { border-radius: 2px; height: 38px; font-weight: 700; font-size: 13px; letter-spacing: .01em; box-shadow: none; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); }
+html[data-look=foundry] .btn-cta { background: var(--coral); border: 0; color: var(--cta-ink); }
+html[data-look=foundry] .btn-cta:hover { background: var(--orange); transform: none; box-shadow: none; }
+html[data-look=foundry] .btn-ghost, html[data-look=foundry] .btn-soft { border: 0; box-shadow: inset 0 0 0 1px var(--line2); background: transparent; }
+html[data-look=foundry] .btn-ghost:hover, html[data-look=foundry] .btn-soft:hover { background: var(--sur2); }
+html[data-look=foundry] .btn-ink { background: var(--ink); color: var(--bg); }
+html[data-look=foundry] .btn-icon { border-radius: 2px; clip-path: none; }
+html[data-look=foundry] .btn-lg { height: 46px; font-size: 14px; }
+html[data-look=foundry] .btn-sm { height: 30px; font-size: 12px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%); }
+html[data-look=foundry] .btn-trade, html[data-look=foundry] .btn-up, html[data-look=foundry] .btn-down { border-radius: 2px; }
+html[data-look=foundry] .tag, html[data-look=foundry] .pill, html[data-look=foundry] .chip-sm, html[data-look=foundry] .sel, html[data-look=foundry] .ca, html[data-look=foundry] .addr, html[data-look=foundry] .socials a, html[data-look=foundry] .quick button, html[data-look=foundry] .ca button, html[data-look=foundry] .status-label, html[data-look=foundry] .hero-chain, html[data-look=foundry] .demo-label { border-radius: 2px !important; }
+html[data-look=foundry] .tag { font-weight: 600; font-size: 11px; height: 21px; }
+html[data-look=foundry] .av { border-radius: 3px; }
+html[data-look=foundry] .av.sq { border-radius: 3px; }
+html[data-look=foundry] .tabs, html[data-look=foundry] .seg2, html[data-look=foundry] .market-pair-tabs, html[data-look=foundry] .layout-toggle, html[data-look=foundry] .bs { border-radius: 2px; background: var(--sur2); border: 0; box-shadow: inset 0 0 0 1px var(--line); padding: 3px; gap: 3px; }
+html[data-look=foundry] .tabs button, html[data-look=foundry] .seg2 button, html[data-look=foundry] .market-pair-tabs > button, html[data-look=foundry] .layout-toggle > button, html[data-look=foundry] .subtabs button { border-radius: 2px; font-weight: 600; }
+html[data-look=foundry] .tabs button.on, html[data-look=foundry] .seg2 button.on, html[data-look=foundry] .market-pair-tabs > button.active, html[data-look=foundry] .layout-toggle > button.active { background: var(--sur); color: var(--ink); box-shadow: inset 0 -2px 0 var(--coral), inset 0 0 0 1px var(--line2); }
+html[data-look=foundry] .subtabs button.on { border: 0; box-shadow: inset 0 0 0 1px var(--line2), inset 0 -2px 0 var(--coral); background: var(--sur); }
+html[data-look=foundry] .market-view-tabs { gap: 0; border-bottom: 1px solid var(--line2); }
+html[data-look=foundry] .market-view-tabs > button { font: 700 15px/1 var(--disp); letter-spacing: .06em; text-transform: uppercase; padding: 10px 16px 12px; color: var(--mut); border-right: 1px solid var(--line); }
+html[data-look=foundry] .market-view-tabs > button:first-child { border-left: 1px solid var(--line); }
+html[data-look=foundry] .market-view-tabs > button.active { background: var(--sur); color: var(--ink); }
+html[data-look=foundry] .market-view-tabs > button.active:after { height: 3px; border-radius: 0; }
+html[data-look=foundry] .market-view-tabs > button > span { border-radius: 2px; font-family: var(--font); letter-spacing: 0; }
+html[data-look=foundry] .market-search, html[data-look=foundry] .market-select select, html[data-look=foundry] .pair-browser-tools > select, html[data-look=foundry] .global-search, html[data-look=foundry] .field, html[data-look=foundry] input[type=text], html[data-look=foundry] input[type=number], html[data-look=foundry] textarea, html[data-look=foundry] select, html[data-look=foundry] .pairsearch { border-radius: 2px !important; }
+html[data-look=foundry] .market-search:focus-within, html[data-look=foundry] .field:focus-within { border-color: var(--coral); box-shadow: inset 0 -2px 0 var(--coral); }
+html[data-look=foundry] .bs button { border-radius: 2px; font: 800 17px/1 var(--disp); letter-spacing: .08em; text-transform: uppercase; height: 40px; }
+html[data-look=foundry] .bs button.on.buy { background: var(--up); color: #07211D; box-shadow: 0 0 18px -4px var(--up); } html[data-look=foundry] .bs button.on.sell { background: var(--down); color: #2A0D06; box-shadow: 0 0 18px -4px var(--down); }
+html[data-look=foundry] .field { background: var(--sur2); box-shadow: inset 0 0 0 1px var(--line); border: 0; }
+html[data-look=foundry] .field input, html[data-look=foundry] .field .out { font-family: var(--disp); font-weight: 800; font-size: 34px; letter-spacing: .01em; }
+html[data-look=foundry] .swap .btn-block, html[data-look=foundry] .swap .btn-lg { font: 800 18px/1 var(--disp); letter-spacing: .08em; text-transform: uppercase; height: 50px; }
+html[data-look=foundry] .note, html[data-look=foundry] .err, html[data-look=foundry] .demo-notice, html[data-look=foundry] .data-warning, html[data-look=foundry] .founder, html[data-look=foundry] .finish, html[data-look=foundry] .podium div, html[data-look=foundry] .wlist button, html[data-look=foundry] .mmenu a, html[data-look=foundry] .winners span, html[data-look=foundry] .skel { border-radius: 2px; }
+html[data-look=foundry] .sheet.bottom { border-radius: 0; }
+html[data-look=foundry] .sheet .sh .x, html[data-look=foundry] .wclose { border-radius: 2px; }
+html[data-look=foundry] .gauge, html[data-look=foundry] .gauge i, html[data-look=foundry] .bar, html[data-look=foundry] .bar i, html[data-look=foundry] .curve .cbar, html[data-look=foundry] .curve .cbar i, html[data-look=foundry] .market-curve > i, html[data-look=foundry] .market-curve em { border-radius: 0; }
+html[data-look=foundry] .market-curve > i { height: 4px; background-image: repeating-linear-gradient(90deg, transparent 0 6px, var(--bg) 6px 8px); }
+
+/* ---------- discover ---------- */
+html[data-look=foundry] .discover-hero { background: var(--sur); border: 0; min-height: 0; }
+html[data-look=foundry] .discover-hero.slim { padding: 26px 28px; gap: 28px; }
+html[data-look=foundry] .discover-hero.slim:before { height: 3px; background: linear-gradient(90deg, var(--coral), var(--orange) 50%, var(--gold)); animation: none; }
+html[data-look=foundry] .discover-hero h1 { font-size: clamp(44px, 4.6vw, 72px); line-height: .92; text-transform: uppercase; letter-spacing: .005em; margin: 8px 0 10px; }
+html[data-look=foundry] .discover-hero h1 em { font-style: normal; color: var(--coral); background: none; -webkit-text-fill-color: var(--coral); }
+html[data-look=foundry] .dh-copy p { font-size: 14px; color: var(--ink2); }
+html[data-look=foundry] .dh-chip { border-radius: 2px; backdrop-filter: none; background: var(--sur2); box-shadow: inset 0 0 0 1px var(--line2); border: 0; animation: none; }
+html[data-look=foundry] .dh-chip .av { border-radius: 2px; }
+html[data-look=foundry] .dh-ring { border: 1px solid var(--line2); background: repeating-conic-gradient(from 0deg, var(--line2) 0 1.5deg, transparent 1.5deg 10deg); -webkit-mask: radial-gradient(circle, transparent 54px, #000 55px); mask: radial-gradient(circle, transparent 54px, #000 55px); animation-duration: 60s; }
+html[data-look=foundry] .dh-actions .btn-cta { height: 42px; font: 800 17px/1 var(--disp); letter-spacing: .06em; text-transform: uppercase; padding: 0 20px; }
+html[data-look=foundry] .status-label { font: 600 11px/1 var(--font); letter-spacing: 0; }
+html[data-look=foundry] .status-label > i { border-radius: 1px; }
+html[data-look=foundry] .hero-gridlines { opacity: .9; background-size: 32px 32px; mask-image: linear-gradient(90deg, transparent 10%, #000 70%); }
+html[data-look=foundry] .hero-eyebrow { font: 600 12px/1 var(--font); letter-spacing: 0; color: var(--mut); }
+html[data-look=foundry] .hero-eyebrow > i { border-radius: 1px; background: var(--led); box-shadow: 0 0 6px var(--led); animation: fd-led 2.4s ease-in-out infinite; }
+html[data-look=foundry] .discover-copy > p { font-size: 14px; color: var(--ink2); max-width: 420px; }
+html[data-look=foundry] .hero-steps { background: var(--sur2); border-top: 1px solid var(--line); }
+html[data-look=foundry] .hero-steps > div > span { border-radius: 2px; font-family: var(--disp); font-weight: 800; font-size: 13px; }
+html[data-look=foundry] .ember-medallion { border-radius: 2px; clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); transform: none; animation: none; background: var(--sur2); border: 0; box-shadow: inset 0 0 0 1px var(--line2); }
+html[data-look=foundry] .ember-medallion:before { border-radius: 0; inset: 6px; clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+html[data-look=foundry] .orbit-pair { border-radius: 2px; backdrop-filter: none; background: var(--sur); box-shadow: inset 0 0 0 1px var(--line2); border: 0; transform: none !important; }
+html[data-look=foundry] .orbit-pair .av { border-radius: 2px; }
+html[data-look=foundry] .platform-metric strong { font-size: 32px; letter-spacing: .01em; }
+html[data-look=foundry] .platform-metric > div > span { font-size: 11px; }
+html[data-look=foundry] .metric-icon { border-radius: 2px; }
+html[data-look=foundry] .feature-glyph { border-radius: 2px; }
+html[data-look=foundry] .feature-banner h3 { font-size: 22px; letter-spacing: .01em; text-transform: uppercase; }
+html[data-look=foundry] .feature-banner .eyebrow, html[data-look=foundry] .eyebrow, html[data-look=foundry] .market-section-heading .eyebrow, html[data-look=foundry] .page-heading .eyebrow, html[data-look=foundry] .side-label { font: 600 11.5px/1.4 var(--font); letter-spacing: 0; text-transform: none; color: var(--mut); }
+html[data-look=foundry] .block-heading h2 { font-size: 34px; letter-spacing: .01em; text-transform: uppercase; }
+html[data-look=foundry] .block-heading h3 { font-size: 20px; letter-spacing: .02em; text-transform: uppercase; }
+html[data-look=foundry] .discover-heading h2 { font-size: 30px; text-transform: uppercase; letter-spacing: .01em; }
+html[data-look=foundry] .page-heading h1 { font-size: clamp(44px, 4.4vw, 60px); }
+html[data-look=foundry] .launch-callout h2 { font-size: 36px; text-transform: uppercase; }
+html[data-look=foundry] .activity-panel > .block-heading { background: var(--sur2); }
+html[data-look=foundry] .activity-row:hover { background: var(--sur2); }
+html[data-look=foundry] .activity-event-icon { border-radius: 2px; }
+
+/* ---------- market cards + table ---------- */
+html[data-look=foundry] .market-card { padding-top: 14px; }
+html[data-look=foundry] .market-card:before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--line2); }
+html[data-look=foundry] .market-identity b { font-family: var(--disp); font-size: 17px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+html[data-look=foundry] .market-card-chart strong, html[data-look=foundry] .market-card-cap strong { font-size: 30px; letter-spacing: .01em; }
+html[data-look=foundry] .market-card-numbers b { font-variant-numeric: tabular-nums; }
+html[data-look=foundry] .market-card-link { margin: 0; padding: 10px 0 12px; }
+html[data-look=foundry] .market-card-link:hover { background: transparent; }
+html[data-look=foundry] .watch-button { border-radius: 2px; }
+html[data-look=foundry] .market-table th { font-size: 11px; font-weight: 600; text-transform: none; background: var(--sur2); }
+html[data-look=foundry] .market-table td { font-variant-numeric: tabular-nums; }
+html[data-look=foundry] .market-pagination > button { border-radius: 2px; }
+html[data-look=foundry] .market-skeleton .skel { border-radius: 2px; }
+html[data-look=foundry] .trade-splash { border-radius: 2px !important; }
+
+/* ---------- token page ---------- */
+html[data-look=foundry] .tokhead h2 { font-size: 46px; letter-spacing: .01em; text-transform: uppercase; }
+html[data-look=foundry] .tokhead h2 small { font-family: var(--font); font-size: 15px; font-weight: 600; }
+html[data-look=foundry] .tokhead > .av { border-radius: 3px; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+html[data-look=foundry] .kpis { gap: 0; border-top: 0; border-bottom: 0; padding: 0; box-shadow: inset 0 0 0 1px var(--line); background: var(--sur); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+html[data-look=foundry] .kpi { flex: 1; padding: 16px 18px; border-right: 1px solid var(--line); min-width: 130px; }
+html[data-look=foundry] .kpi:last-child { border-right: 0; }
+html[data-look=foundry] .kpi .v { font-size: 30px; font-weight: 800; letter-spacing: .01em; line-height: 1.05; }
+html[data-look=foundry] .kpi .k { font-size: 11.5px; }
+html[data-look=foundry] .chart-h { background: var(--sur2); font-weight: 600; }
+html[data-look=foundry] .chart-h .ohlc b { font-variant-numeric: tabular-nums; }
+html[data-look=foundry] .swap { padding: 14px; }
+html[data-look=foundry] .ticket .th2 { border-bottom: 1px solid var(--line); background: var(--sur2); font-family: var(--disp); font-size: 17px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+html[data-look=foundry] .cdbig .cdn { font-size: 46px; letter-spacing: 0; }
+html[data-look=foundry] .ca { font-size: 12px; height: 28px; }
+html[data-look=foundry] .socials a { height: 28px; font-size: 12px; }
+html[data-look=foundry] .tbl .tr.th { font-size: 11px; font-weight: 600; }
+
+/* ---------- footer ---------- */
+html[data-look=foundry] .ember-footer { margin-left: 0; border-top: 1px solid var(--line2); background: var(--sur); }
+html[data-look=foundry] .ember-footer .ember-brand > span { font-family: var(--disp); text-transform: uppercase; letter-spacing: .02em; }
+html[data-look=foundry] .cookie-notice, html[data-look=foundry] .toast { border-radius: 2px !important; }
+
+/* ---------- light mode: brushed plates ---------- */
+html[data-look=foundry]:not([data-theme=dark]) .fd-rail { background: var(--sur); }
+html[data-look=foundry]:not([data-theme=dark]) .fd-heat { background: var(--bg); }
+html[data-look=foundry]:not([data-theme=dark]) .fd-station.on, html[data-look=foundry]:not([data-theme=dark]) .fd-station:hover { background: var(--bg); }
+
+/* ---------- phones and narrow tablets ---------- */
+@media (max-width: 760px) {
+  html[data-look=foundry] { --topbar: 78px; }
+  html[data-look=foundry] .workspace-main > .wrap { width: calc(100% - 28px); }
+  html[data-look=foundry] .fd-row1 { height: 52px; padding: 0 12px; gap: 10px; }
+  html[data-look=foundry] .fd-menu { display: grid; }
+  html[data-look=foundry] .fd-brand { border-right: 0; padding-right: 0; gap: 7px; }
+  html[data-look=foundry] .fd-brand span { font-size: 26px; } html[data-look=foundry] .fd-brand em { display: none; }
+  html[data-look=foundry] .fd-search { width: 36px; padding: 0; justify-content: center; margin-left: auto; clip-path: none; }
+  html[data-look=foundry] .fd-search span, html[data-look=foundry] .fd-search kbd { display: none; }
+  html[data-look=foundry] .fd-actions { margin-left: 0; gap: 6px; }
+  html[data-look=foundry] .fd-ember, html[data-look=foundry] .fd-demo, html[data-look=foundry] .fd-actions .lang-btn, html[data-look=foundry] .fd-actions .bell, html[data-look=foundry] .fd-actions .x-btn, html[data-look=foundry] .fd-actions .xbtn, html[data-look=foundry] .fd-actions .fd-theme { display: none; }
+  html[data-look=foundry] .fd-actions .wallet-btn { max-width: 120px; padding: 0 10px; }
+  html[data-look=foundry] .fd-row2 { display: none; }
+  html[data-look=foundry] .fd-heat { padding: 0 12px; gap: 10px; }
+  html[data-look=foundry] .fd-readout { display: none; }
+  html[data-look=foundry] .fd-meter span { display: none; }
+  html[data-look=foundry] .fd-meter b { width: 4px; height: 9px; }
+  html[data-look=foundry] .fd-dock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: calc(60px + var(--sab)); padding: 0 0 var(--sab); background: var(--bg); border-top: 1px solid var(--line2); }
+  html[data-look=foundry] .fd-dock a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--mut); font: 700 10.5px/1 var(--disp); letter-spacing: .06em; text-transform: uppercase; min-width: 0; border-right: 1px solid var(--line); }
+  html[data-look=foundry] .fd-dock a:last-child { border-right: 0; }
+  html[data-look=foundry] .fd-dock a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+  html[data-look=foundry] .fd-dock a i { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: transparent; }
+  html[data-look=foundry] .fd-dock a.on { color: var(--ink); background: var(--sur); }
+  html[data-look=foundry] .fd-dock a.on i { background: var(--coral); box-shadow: 0 0 8px var(--coral); }
+  html[data-look=foundry] .fd-dock a.create { color: var(--coral); }
+  html[data-look=foundry] .fd-dock a.create svg { background: var(--coral); color: var(--cta-ink); width: 30px; height: 30px; padding: 5px; border-radius: 2px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%); }
+  html[data-look=foundry] .page { padding-bottom: 90px; }
+  html[data-look=foundry] .sticky-cta { bottom: calc(62px + var(--sab)); }
+  html[data-look=foundry] .sticky-cta .btn { border-radius: 2px; font: 800 17px/1 var(--disp); letter-spacing: .08em; text-transform: uppercase; }
+  html[data-look=foundry] .sticky-cta .btn-up { color: #07211D; } html[data-look=foundry] .sticky-cta .btn-down { color: #2A0D06; }
+  html[data-look=foundry] .ember-footer { padding-bottom: 80px; }
+  html[data-look=foundry] .ph-copy h1 { font-size: 34px; }
+  html[data-look=foundry] .discover-copy h1 { font-size: 52px; }
+  html[data-look=foundry] .tokhead h2 { font-size: 36px; }
+  html[data-look=foundry] .kpi { min-width: 46%; }
+}
+@media (prefers-reduced-motion: reduce) { html[data-look=foundry] .fd-rail:after, html[data-look=foundry] .fd-tape-track { animation: none !important; } }
+
+/* ===================== ui.256 rollout · every page under the control room ===================== */
+/* signage: page and section titles read as plant signage; a person's own thread title keeps its case */
+html[data-look=foundry] h1, html[data-look=foundry] h2:not(.cf-thread-title) { text-transform: uppercase; letter-spacing: .01em; }
+html[data-look=foundry] h1 { line-height: .96; }
+html[data-look=foundry] .page > h1, html[data-look=foundry] .page > div > h1 { font-size: clamp(36px, 3.6vw, 52px); }
+html[data-look=foundry] .studio-heading h1, html[data-look=foundry] .steps h2 { font-size: clamp(34px, 3.4vw, 46px); }
+html[data-look=foundry] .studio-heading h1 em, html[data-look=foundry] h1 em { font-style: normal; color: var(--coral); }
+html[data-look=foundry] .intro-half h1 small, html[data-look=foundry] .tokhead h2 small { text-transform: none; }
+html[data-look=foundry] .workspace-main > .wrap, html[data-look=foundry] .workspace-main > .page { animation: fd-boot .32s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes fd-boot { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* every input is a machined slot */
+html[data-look=foundry] input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), html[data-look=foundry] textarea, html[data-look=foundry] select, html[data-look=foundry] .fld input, html[data-look=foundry] .fld textarea, html[data-look=foundry] .drop, html[data-look=foundry] .pairsearch, html[data-look=foundry] .cf-input, html[data-look=foundry] .cf-editor, html[data-look=foundry] .cf-search { border-radius: 2px !important; }
+html[data-look=foundry] .fld input:focus, html[data-look=foundry] .fld textarea:focus, html[data-look=foundry] input:focus-visible, html[data-look=foundry] textarea:focus-visible { outline: 0; border-color: var(--coral) !important; box-shadow: inset 0 -2px 0 var(--coral); }
+html[data-look=foundry] .drop { border-style: dashed; }
+html[data-look=foundry] .drop .av { border-radius: 2px; }
+
+/* tables: one plate, plain rows */
+html[data-look=foundry] .tbl { gap: 0; background: var(--sur); box-shadow: inset 0 0 0 1px var(--line); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+html[data-look=foundry] .tbl .tr { --cut: 0px; clip-path: none; box-shadow: none !important; border-bottom: 1px solid var(--line); background: transparent; }
+html[data-look=foundry] .tbl .tr:last-child { border-bottom: 0; }
+html[data-look=foundry] .tbl .tr.th { background: var(--sur2); font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+html[data-look=foundry] .tbl .tr:not(.th):hover { background: var(--sur2); }
+html[data-look=foundry] .tbl .cell { font-variant-numeric: tabular-nums; }
+
+/* the launch studio */
+html[data-look=foundry] .panel, html[data-look=foundry] .pcard, html[data-look=foundry] .sum, html[data-look=foundry] .modrow, html[data-look=foundry] .choice, html[data-look=foundry] .chip, html[data-look=foundry] .dial, html[data-look=foundry] .slider, html[data-look=foundry] .toggle, html[data-look=foundry] .toggle button, html[data-look=foundry] .legend, html[data-look=foundry] .modrow .ic, html[data-look=foundry] .step .n, html[data-look=foundry] .pcard .art, html[data-look=foundry] .pcard .art .av { border-radius: 2px !important; }
+html[data-look=foundry] .panel, html[data-look=foundry] .pcard, html[data-look=foundry] .sum { box-shadow: inset 0 0 0 1px var(--line); border-color: transparent; clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+html[data-look=foundry] .panel > h3, html[data-look=foundry] .pcard h3, html[data-look=foundry] .sum h3 { font-family: var(--disp); font-size: 22px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+html[data-look=foundry] .step { border-radius: 0; }
+html[data-look=foundry] .step .n { font-family: var(--disp); font-weight: 800; font-size: 15px; }
+html[data-look=foundry] .step.cur .n { background: var(--coral); color: var(--cta-ink); box-shadow: 0 0 10px color-mix(in srgb, var(--coral) 60%, transparent); }
+html[data-look=foundry] .step b { font-family: var(--disp); font-weight: 700; font-size: 16px; letter-spacing: .04em; text-transform: uppercase; }
+html[data-look=foundry] .modrow.on, html[data-look=foundry] .choice.on, html[data-look=foundry] .chip.on { border-color: var(--coral); box-shadow: inset 0 -2px 0 var(--coral); }
+html[data-look=foundry] .pnav .btn-cta { font: 800 16px/1 var(--disp); letter-spacing: .06em; text-transform: uppercase; }
+
+/* Campfire */
+html[data-look=foundry] .cf-board-row, html[data-look=foundry] .cf-board-rules, html[data-look=foundry] .cf-chip, html[data-look=foundry] .cf-holding, html[data-look=foundry] .cf-nudge, html[data-look=foundry] .cf-poll, html[data-look=foundry] .cf-poll-builder, html[data-look=foundry] .cf-poll-opt, html[data-look=foundry] .cf-token, html[data-look=foundry] .cf-welcome, html[data-look=foundry] .cf-vote button, html[data-look=foundry] .cf-cashtag, html[data-look=foundry] .cf-board-emoji, html[data-look=foundry] .cf-board-emoji.big, html[data-look=foundry] .cf-stats span, html[data-look=foundry] .cf-emoji-grid, html[data-look=foundry] .cf-emoji-grid button, html[data-look=foundry] .cf-report-content, html[data-look=foundry] .cf-modtools, html[data-look=foundry] .cf-flag, html[data-look=foundry] .cf-role, html[data-look=foundry] .cf-comment, html[data-look=foundry] .cf-thread, html[data-look=foundry] .cf-post, html[data-look=foundry] .cf-side, html[data-look=foundry] .cf-card, html[data-look=foundry] .cf-panel, html[data-look=foundry] .cf-tabs, html[data-look=foundry] .cf-tabs button, html[data-look=foundry] .cf-sort button { border-radius: 2px !important; }
+html[data-look=foundry] .cf-av, html[data-look=foundry] .cf-tier img { border-radius: 3px !important; }
+html[data-look=foundry] .cf-h2 { font-size: 24px; }
+
+/* sheets, the search palette, toasts, the cookie notice */
+html[data-look=foundry] .sheet.side { border-left: 1px solid var(--line2); }
+html[data-look=foundry] .sheet.side .ember-brand > span, html[data-look=foundry] .mobile-sidebar .ember-brand > span { font-family: var(--disp); text-transform: uppercase; letter-spacing: .02em; }
+html[data-look=foundry] .mobile-sidebar .side-link { border-radius: 2px; }
+html[data-look=foundry] .mobile-sidebar .side-link.active { box-shadow: inset 2px 0 0 var(--coral); background: var(--sur2); color: var(--ink); }
+html[data-look=foundry] .mobile-sidebar .side-link > small, html[data-look=foundry] .mobile-sidebar .side-ic { border-radius: 2px; }
+html[data-look=foundry] .mobile-sidebar .side-launch { border-radius: 2px; }
+html[data-look=foundry] .pairrow, html[data-look=foundry] .pairrow .av { border-radius: 2px !important; }
+html[data-look=foundry] .pairrow.on, html[data-look=foundry] .pairrow:hover { background: var(--sur2); box-shadow: inset 2px 0 0 var(--coral); }
+html[data-look=foundry] .toasts .toast, html[data-look=foundry] .toast, html[data-look=foundry] .cookie, html[data-look=foundry] .cookie-notice, html[data-look=foundry] .cookie-notice .btn { border-radius: 2px !important; }
+html[data-look=foundry] .network-card img { border-radius: 2px !important; }
+
+/* readouts: every big number is a gauge */
+html[data-look=foundry] .tsp-tile .v, html[data-look=foundry] .vault-tile b, html[data-look=foundry] .stat b, html[data-look=foundry] .kpi-big, html[data-look=foundry] .cf-stats b, html[data-look=foundry] .ghost-stats b, html[data-look=foundry] .big { font-family: var(--disp); font-weight: 800; letter-spacing: .01em; }
+html[data-look=foundry] .tsp-tile .k { text-transform: none; letter-spacing: 0; font-size: 11.5px; }
+html[data-look=foundry] .tsp-tile:before { width: 3px; }

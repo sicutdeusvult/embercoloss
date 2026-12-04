@@ -1,0 +1,678 @@
+/* ===================================================================================================================
+   LOOK: HEARTH · the fire itself
+   Ember as a room at night with a fire in it. The coals are below the screen: their light is on the lower edge of the
+   page and on the lower edge of every surface, and a surface glows more the more is happening on it. The chrome is one
+   glass bar and a live line. Type is Ember's own: Bricolage Grotesque for titles and figures, Figtree for the rest,
+   in sentence case. Same brand colors; the dark room is soot, not graphite.
+   Everything here is scoped to html[data-look=hearth] and sits over the classic sheets, so nothing else changes.
+   =================================================================================================================== */
+
+/* ---------- tokens: the pale room (ash and paper) ---------- */
+html[data-look=hearth] {
+  --font: 'Figtree Variable', 'Figtree', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --disp: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --r: 18px; --rs: 12px; --rp: 999px; --sidebar: 0px; --topbar: 64px;
+  --bg: #F4EFE8; --sur: #FFFDFA; --sur2: #F3ECE3; --sur3: #E7DED2; --panel-soft: #FAF6F0;
+  --ink: #1C1512; --ink2: #4A3F38; --mut: #73665C; --line: rgba(28, 21, 18, .09); --line2: rgba(28, 21, 18, .18);
+  --up: #17786C; --down: #BF3F29; --cta-ink: #1A0E08; --gold-ink: #7A5A0A; --orange-ink: #9C5210; /* every text colour holds 4.5:1 on the page and on a plate */
+  --shadow: 0 1px 2px rgba(70, 34, 12, .06), 0 22px 46px -26px rgba(96, 44, 12, .32); --shadow-card: none;
+  /* the look's own */
+  --hx-glass: rgba(250, 246, 240, .78); --hx-hot: #FFE9BF; --hx-glow: 231, 111, 81; --hx-flame: 244, 162, 97;
+  --hx-fire: linear-gradient(90deg, var(--coral), var(--orange) 55%, var(--gold));
+  --hx-molten: linear-gradient(180deg, #FFDFAE 0%, var(--orange) 40%, var(--coral) 100%);
+  --hx-plate: linear-gradient(180deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0) 46%), var(--sur);
+  --hx-rim: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 1px var(--line);
+  --hx-light: .5; /* how much of the coals' light reaches a surface */
+  --hx-wrap: 1640px;
+}
+/* ---------- tokens: the dark room (soot, char, ash) ---------- */
+html[data-look=hearth][data-theme=dark] {
+  --bg: #0C0A09; --sur: #141110; --sur2: #1B1715; --sur3: #26201C; --panel-soft: #100D0C;
+  --ink: #F5EFE6; --ink2: #D2C8BB; --mut: #958A7E; --line: rgba(245, 232, 214, .075); --line2: rgba(245, 232, 214, .15);
+  --up: #3FB8A7; --down: #F07A5C; --gold-ink: var(--gold); --orange-ink: var(--orange);
+  --shadow: 0 30px 70px -30px rgba(0, 0, 0, .85); --shadow-card: none;
+  --hx-glass: rgba(12, 10, 9, .74);
+  --hx-plate: linear-gradient(180deg, rgba(255, 244, 228, .04), rgba(255, 244, 228, 0) 42%), var(--sur);
+  --hx-rim: inset 0 1px 0 rgba(255, 244, 228, .055), inset 0 0 0 1px var(--line);
+  --hx-light: 1;
+}
+html[data-look=hearth][lang="zh-CN"] h1, html[data-look=hearth][lang="zh-CN"] h2, html[data-look=hearth][lang="zh-CN"] h3 { letter-spacing: 0; }
+
+/* ---------- the room ---------- */
+html[data-look=hearth] { background: var(--bg); }
+html[data-look=hearth] body { background: transparent; font-size: 14.5px; line-height: 1.5; font-feature-settings: "tnum" 1; }
+/* the coals below the screen: their light on the lower edge of the page. It breathes. */
+html[data-look=hearth] body::before { content: ''; position: fixed; inset: 0; z-index: -2; pointer-events: none; opacity: calc(.42 + .58 * var(--hx-light));
+  background:
+    radial-gradient(120% 46% at 50% 116%, rgba(var(--hx-glow), .22), rgba(var(--hx-glow), .15) 20%, rgba(var(--hx-glow), .09) 38%, rgba(var(--hx-glow), .045) 54%, rgba(var(--hx-glow), .018) 68%, rgba(var(--hx-glow), .005) 80%, transparent 90%),
+    radial-gradient(58% 30% at 10% 112%, rgba(var(--hx-flame), .12), rgba(var(--hx-flame), .05) 38%, rgba(var(--hx-flame), .012) 62%, transparent 80%),
+    radial-gradient(48% 26% at 90% 114%, rgba(233, 196, 106, .08), rgba(233, 196, 106, .032) 38%, rgba(233, 196, 106, .008) 62%, transparent 80%);
+  animation: hx-breathe 9s steps(24, end) infinite alternate; } /* in steps: the light changes by a hundredth every third of a second, and the screen is not redrawn sixty times a second for it */
+/* soot is not flat: a fine grain, so the dark has a surface and the light of the coals does not band. Plain specks, no blend mode:
+   a blended layer the size of the screen is composited again on every frame anything moves (measured without a graphics card: it took
+   a third of the frame rate, 49 frames a second down to 31). */
+html[data-look=hearth] body::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .04; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .11 0 0 0 0 .08 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"); }
+html[data-look=hearth][data-theme=dark] body::after { opacity: .05; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .88 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"); }
+html[data-look=hearth] .hx-air { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
+@keyframes hx-breathe { from { opacity: calc((.42 + .58 * var(--hx-light)) * .74); } to { opacity: calc(.42 + .58 * var(--hx-light)); } }
+html[data-look=hearth] ::selection { background: color-mix(in srgb, var(--orange) 42%, transparent); }
+html[data-look=hearth] :focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 8px; }
+html[data-look=hearth] h1, html[data-look=hearth] h2, html[data-look=hearth] h3, html[data-look=hearth] h4, html[data-look=hearth] .disp { font-family: var(--disp); letter-spacing: -.028em; font-weight: 620; }
+html[data-look=hearth] button, html[data-look=hearth] a { transition: background .16s, border-color .16s, color .16s, box-shadow .2s, transform .16s; }
+
+/* ---------- the small print can be read (written by scripts/hearth-legible.mjs: do not edit by hand) ---------- */
+html[data-look=hearth] .side-edition, html[data-look=hearth] .pair-ribbon-heading>span, html[data-look=hearth] .feature-banner .eyebrow, html[data-look=hearth] .market-section-heading .eyebrow, html[data-look=hearth] .activity-panel .status-label, html[data-look=hearth] .launch-callout .eyebrow, html[data-look=hearth] .pair-tabs>button>.av, html[data-look=hearth] .pair-provider { font-size: 10.5px; }
+html[data-look=hearth] .side-link small { font-size: 10.5px; }
+html[data-look=hearth] .gacha-card .slab .lbl small, html[data-look=hearth] .billboard-copy .eyebrow, html[data-look=hearth] .side-link>small, html[data-look=hearth] .network-card>span, html[data-look=hearth] .sidebar-foot>span, html[data-look=hearth] .status-label, html[data-look=hearth] .hero-eyebrow, html[data-look=hearth] .orbit-caption { font-size: 11px; }
+html[data-look=hearth] .hero-token-chip small, html[data-look=hearth] .ribbon-pair small, html[data-look=hearth] .platform-metric small, html[data-look=hearth] .market-view-tabs>button>span, html[data-look=hearth] .market-card-tags .tag, html[data-look=hearth] .market-card-chart>div>small, html[data-look=hearth] .market-card-numbers>span, html[data-look=hearth] .market-curve>div { font-size: 11px; }
+html[data-look=hearth] .market-curve b, html[data-look=hearth] .market-table th, html[data-look=hearth] .market-table td>small, html[data-look=hearth] .activity-row>time, html[data-look=hearth] .page-heading .eyebrow, html[data-look=hearth] .stock-pair-price>small, html[data-look=hearth] .pair-selection-label .eyebrow, html[data-look=hearth] .pair-selection-identity .tag { font-size: 11px; }
+html[data-look=hearth] .pair-mint>span, html[data-look=hearth] .pair-mint details, html[data-look=hearth] .pair-disclaimer, html[data-look=hearth] .studio-heading .eyebrow, html[data-look=hearth] .workspace-main .step small, html[data-look=hearth] .footer-risk, html[data-look=hearth] .wallet-landing>.eyebrow, html[data-look=hearth] .market-card-cap>small { font-size: 11px; }
+html[data-look=hearth] .spark-new, html[data-look=hearth] .gacha-card .slab .face span, html[data-look=hearth] .eyebrow, html[data-look=hearth] .side-label, html[data-look=hearth] .network-card small, html[data-look=hearth] .hero-assurances, html[data-look=hearth] .hero-steps>div, html[data-look=hearth] .orbit-pair span>small { font-size: 11.5px; }
+html[data-look=hearth] .feature-banner p, html[data-look=hearth] .market-pair-tabs>button, html[data-look=hearth] .market-select select, html[data-look=hearth] .pair-browser-tools>select, html[data-look=hearth] .market-result-bar, html[data-look=hearth] .market-result-bar select, html[data-look=hearth] .market-identity small, html[data-look=hearth] .market-change { font-size: 11.5px; }
+html[data-look=hearth] .market-card-link, html[data-look=hearth] .market-pagination, html[data-look=hearth] .market-pagination b, html[data-look=hearth] .activity-row small, html[data-look=hearth] .pair-result-count, html[data-look=hearth] .stock-pair-card>p, html[data-look=hearth] .pair-launch-diagram b, html[data-look=hearth] .pair-mint button { font-size: 11.5px; }
+html[data-look=hearth] .pair-mint code, html[data-look=hearth] .workspace-main .tbl .th, html[data-look=hearth] .workspace-main .tbl .sm, html[data-look=hearth] .workspace-main .kpi .k, html[data-look=hearth] .workspace-main .kpi .s, html[data-look=hearth] .workspace-main .drop small, html[data-look=hearth] .workspace-main .modrow small, html[data-look=hearth] .workspace-main .chip>small { font-size: 11.5px; }
+html[data-look=hearth] .workspace-main .stats-strip .k, html[data-look=hearth] .footer-links, html[data-look=hearth] .footer-network, html[data-look=hearth] .ph-eyebrow .hero-chain, html[data-look=hearth] .hero-chain, html[data-look=hearth] .ph-stats span, html[data-look=hearth] .side-grid .side-link span, html[data-look=hearth] .how-table-wrap th { font-size: 11.5px; }
+html[data-look=hearth] .cf-head .eyebrow { font-size: 11.5px; }
+html[data-look=hearth] .tag, html[data-look=hearth] .pill, html[data-look=hearth] .ring i, html[data-look=hearth] .logo small, html[data-look=hearth] .search kbd, html[data-look=hearth] .subtabs button .n, html[data-look=hearth] .orbit .item small, html[data-look=hearth] .orbit .core small { font-size: 12px; }
+html[data-look=hearth] .mchip small, html[data-look=hearth] .fout .fnode small, html[data-look=hearth] .tag.pin, html[data-look=hearth] .frail-h small, html[data-look=hearth] .fitem .ftime, html[data-look=hearth] .docs-nav small, html[data-look=hearth] .m, html[data-look=hearth] .cquorum small { font-size: 12px; }
+html[data-look=hearth] .vusd small, html[data-look=hearth] .holders .tr .own .tag, html[data-look=hearth] .ca b, html[data-look=hearth] .ca button, html[data-look=hearth] .sel .av, html[data-look=hearth] .winners span, html[data-look=hearth] .block0 .tr .own .tag, html[data-look=hearth] .modrow .req { font-size: 12px; }
+html[data-look=hearth] .donut i small, html[data-look=hearth] .pairrow .av, html[data-look=hearth] .bell .badge, html[data-look=hearth] .winlinks a, html[data-look=hearth] .boomtag, html[data-look=hearth] .gacha-card .slab .lbl b, html[data-look=hearth] .gacha-card .slab .lbl span, html[data-look=hearth] .gacha-card .rar { font-size: 12px; }
+html[data-look=hearth] .gslot .gwho small, html[data-look=hearth] .gslot .gwhat .rar, html[data-look=hearth] .glinks, html[data-look=hearth] .xchip .badge, html[data-look=hearth] .xtag.sm, html[data-look=hearth] .hallmark .hm-ring, html[data-look=hearth] .cp-fig-s, html[data-look=hearth] .fomostrip .fs-paid small { font-size: 12px; }
+html[data-look=hearth] .fb-fig-s, html[data-look=hearth] .fb-bar .tabs button small, html[data-look=hearth] .fb-chip i.grad, html[data-look=hearth] .fb-paid > small, html[data-look=hearth] .fb-coin-to em, html[data-look=hearth] .fb-coin-paid small, html[data-look=hearth] .fb-coin-mkt small, html[data-look=hearth] .af-who small { font-size: 12px; }
+html[data-look=hearth] .af-wallet > span, html[data-look=hearth] .af-coin.differs b, html[data-look=hearth] .af-nocoins, html[data-look=hearth] .af-more small, html[data-look=hearth] .af-lc-id small, html[data-look=hearth] .af-lc-tags i, html[data-look=hearth] .cs-ylab, html[data-look=hearth] .cs-lolab { font-size: 12px; }
+html[data-look=hearth] .cs-blab, html[data-look=hearth] .cs-caphint, html[data-look=hearth] .cs-capbtn small, html[data-look=hearth] .cs-facts small, html[data-look=hearth] .gl-chip, html[data-look=hearth] .gl-chip small, html[data-look=hearth] .galaxy-hint, html[data-look=hearth] .galaxy-card .gc-head small { font-size: 12px; }
+html[data-look=hearth] .galaxy-card .gc-figs small, html[data-look=hearth] .pm-clock .k, html[data-look=hearth] .pm-kpis .k, html[data-look=hearth] .pm-clock small.muted, html[data-look=hearth] .pm-sub, html[data-look=hearth] .pm-side small, html[data-look=hearth] .pmx-stats small, html[data-look=hearth] .pmx-sub { font-size: 12px; }
+html[data-look=hearth] .pmx-tally, html[data-look=hearth] .gh .gh-tbl td small, html[data-look=hearth] .gh .gh-tbl td .fine, html[data-look=hearth] .toggle.sm button, html[data-look=hearth] .pgauge .lab, html[data-look=hearth] .mrail .stop, html[data-look=hearth] .jrow .pacct-a code, html[data-look=hearth] .yolo-src { font-size: 12px; }
+html[data-look=hearth] .yolo-pnl small, html[data-look=hearth] .billboard-foot, html[data-look=hearth] .pair-lock, html[data-look=hearth] .partners .addr button, html[data-look=hearth] .poly-hero-s span, html[data-look=hearth] .poly-coin small, html[data-look=hearth] .poly-tabs small, html[data-look=hearth] .poly-page .chip { font-size: 12px; }
+html[data-look=hearth] .poly-heat b, html[data-look=hearth] .poly-dir small, html[data-look=hearth] .poly-dir.none, html[data-look=hearth] .poly-prices .big span, html[data-look=hearth] .poly-prices .big small, html[data-look=hearth] .poly-prices .moves i, html[data-look=hearth] .poly-chart .tick, html[data-look=hearth] .poly-stats span { font-size: 12px; }
+html[data-look=hearth] .poly-stats small, html[data-look=hearth] .poly-brief-h small, html[data-look=hearth] .poly-news h4 small, html[data-look=hearth] .poly-news a span, html[data-look=hearth] .poly-news a i, html[data-look=hearth] .poly-holders > div > b, html[data-look=hearth] .poly-comments small, html[data-look=hearth] .frcard small { font-size: 12px; }
+html[data-look=hearth] .btn-sm, html[data-look=hearth] .network-card b, html[data-look=hearth] .sidebar-foot, html[data-look=hearth] .breadcrumb, html[data-look=hearth] .global-search, html[data-look=hearth] .topbar-actions .theme-btn, html[data-look=hearth] .topbar-actions .wallet-btn, html[data-look=hearth] .ember-price { font-size: 12px; }
+html[data-look=hearth] .discover-heading>div>span, html[data-look=hearth] .demo-notice, html[data-look=hearth] .hero-secondary, html[data-look=hearth] .hero-token-chip, html[data-look=hearth] .pair-ribbon-heading>b, html[data-look=hearth] .ribbon-pair b, html[data-look=hearth] .ribbon-empty, html[data-look=hearth] .platform-metric>div>span { font-size: 12px; }
+html[data-look=hearth] .market-section-heading .text-link, html[data-look=hearth] .market-view-tabs>button, html[data-look=hearth] .market-search>input, html[data-look=hearth] .market-card-numbers b, html[data-look=hearth] .market-table, html[data-look=hearth] .market-table td, html[data-look=hearth] .market-table .market-identity b, html[data-look=hearth] .activity-row b { font-size: 12px; }
+html[data-look=hearth] .activity-row>strong, html[data-look=hearth] .activity-quiet small, html[data-look=hearth] .launch-callout>p, html[data-look=hearth] .launch-callout .btn, html[data-look=hearth] .pair-explainer p, html[data-look=hearth] .pair-explainer>a, html[data-look=hearth] .pair-browser-tools .market-search input, html[data-look=hearth] .tsp-tile .k { font-size: 12px; }
+html[data-look=hearth] .tbl.tsp .cell small, html[data-look=hearth] .pair-selection-identity p, html[data-look=hearth] .pair-selection-stats>div, html[data-look=hearth] .pair-selection .btn, html[data-look=hearth] .workspace-main .section-h>.muted, html[data-look=hearth] .workspace-main .section-h>a, html[data-look=hearth] .workspace-main .nm>small, html[data-look=hearth] .workspace-main .tabs>button { font-size: 12px; }
+html[data-look=hearth] .workspace-main .sorts>button, html[data-look=hearth] .workspace-main .tokhead .subline, html[data-look=hearth] .workspace-main .chart-wrap .curve, html[data-look=hearth] .workspace-main .ring i, html[data-look=hearth] .workspace-main .bpromo-t>small, html[data-look=hearth] .studio-heading>span, html[data-look=hearth] .workspace-main .step .n, html[data-look=hearth] .workspace-main .step b { font-size: 12px; }
+html[data-look=hearth] .workspace-main .fld label, html[data-look=hearth] .workspace-main .fld .hint, html[data-look=hearth] .workspace-main .pairrow small, html[data-look=hearth] .workspace-main .modrow b, html[data-look=hearth] .workspace-main .dial .fine, html[data-look=hearth] .workspace-main .note, html[data-look=hearth] .workspace-main .err, html[data-look=hearth] .workspace-main .cp-tags .tag { font-size: 12px; }
+html[data-look=hearth] .wallet-landing-note, html[data-look=hearth] .wallet-benefits p, html[data-look=hearth] .sheet .pairrow small, html[data-look=hearth] .sheet .tabs>button, html[data-look=hearth] .cookie, html[data-look=hearth] .ember-footer>div:first-child>p, html[data-look=hearth] .workspace-main .pcard h4 small, html[data-look=hearth] .workspace-main .pcard .row { font-size: 12px; }
+html[data-look=hearth] .workspace-main .pcard .row>b, html[data-look=hearth] .workspace-main .pcard .row>span, html[data-look=hearth] .wallet-spark.spark-b, html[data-look=hearth] .wallet-benefits small, html[data-look=hearth] .logo-row-id small, html[data-look=hearth] .ph-eyebrow, html[data-look=hearth] .ph-tab, html[data-look=hearth] .ph-tab small { font-size: 12px; }
+html[data-look=hearth] .dh-chip, html[data-look=hearth] .side-link, html[data-look=hearth] .side-grid .side-link, html[data-look=hearth] .cp-std p, html[data-look=hearth] .met-snapline, html[data-look=hearth] .how-rail-in a, html[data-look=hearth] .how-toc a, html[data-look=hearth] .how-life-step small { font-size: 12px; }
+html[data-look=hearth] .how-curve b, html[data-look=hearth] .how-split-l, html[data-look=hearth] .how-split-bar i, html[data-look=hearth] .how-split-legend, html[data-look=hearth] .cf-stats span, html[data-look=hearth] .cf-card-h small, html[data-look=hearth] .cf-fine, html[data-look=hearth] .cf-session-id small { font-size: 12px; }
+html[data-look=hearth] .cf-session-row, html[data-look=hearth] .cf-linkbtn.mono, html[data-look=hearth] .cf-board-name small, html[data-look=hearth] .cf-rules ol, html[data-look=hearth] .cf-flag, html[data-look=hearth] .cf-author, html[data-look=hearth] .cf-tier.sm, html[data-look=hearth] .cf-role { font-size: 12px; }
+html[data-look=hearth] .cf-token-id>span, html[data-look=hearth] .cf-token-price span, html[data-look=hearth] .cf-poll small, html[data-look=hearth] .cf-count, html[data-look=hearth] .cf-composer-foot small, html[data-look=hearth] .cf-board-meta, html[data-look=hearth] .cf-settings label, html[data-look=hearth] .cf-modtools { font-size: 12px; }
+html[data-look=hearth] .cf-comment-head .cf-linkbtn, html[data-look=hearth] .cf-profile-tier small, html[data-look=hearth] .cf-profile-stats, html[data-look=hearth] .cf-holding span, html[data-look=hearth] .cf-mini span, html[data-look=hearth] .cf-newboard>label, html[data-look=hearth] .cf-newboard .cf-grid2, html[data-look=hearth] .cf-report-meta { font-size: 12px; }
+html[data-look=hearth] .cf-chip, html[data-look=hearth] .cf-modlog { font-size: 12px; }
+@media (max-width: 760px) {
+  html[data-look=hearth] .fticker .tag.live, html[data-look=hearth] .orbit .item .av, html[data-look=hearth] .cell::before, html[data-look=hearth] .trades .tr > *:nth-child(7), html[data-look=hearth] .step .n, html[data-look=hearth] .tabbar a, html[data-look=hearth] .council-list .cell[data-l]::before, html[data-look=hearth] .paidtbl .cell::before { font-size: 12px; }
+  html[data-look=hearth] .fb-rules span { font-size: 12px; }
+}
+@media (max-width: 640px) {
+  html[data-look=hearth] .cs-caplab, html[data-look=hearth] .cs-blab { font-size: 12px; }
+}
+@media(max-width:760px) {
+  html[data-look=hearth] .status-label, html[data-look=hearth] .hero-eyebrow, html[data-look=hearth] .hero-assurances, html[data-look=hearth] .hero-steps>div, html[data-look=hearth] .pair-ribbon-heading>span, html[data-look=hearth] .ribbon-pair small, html[data-look=hearth] .platform-metric small, html[data-look=hearth] .market-section-heading .eyebrow { font-size: 10.5px; }
+  html[data-look=hearth] .pair-browser .market-view-tabs>button>span, html[data-look=hearth] .pair-selection-label .eyebrow, html[data-look=hearth] .pair-disclaimer { font-size: 10.5px; }
+  html[data-look=hearth] .platform-metric>div>span, html[data-look=hearth] .market-result-bar, html[data-look=hearth] .market-result-bar select, html[data-look=hearth] .market-card-numbers>span, html[data-look=hearth] .market-curve>div, html[data-look=hearth] .market-curve b, html[data-look=hearth] .pair-result-count, html[data-look=hearth] .pair-mint code { font-size: 11px; }
+  html[data-look=hearth] .workspace-main .kpi .k, html[data-look=hearth] .workspace-main .kpi .s, html[data-look=hearth] .ember-mobile-tabs>a, html[data-look=hearth] .footer-risk { font-size: 11px; }
+  html[data-look=hearth] .discover-heading>div>span, html[data-look=hearth] .demo-notice, html[data-look=hearth] .hero-secondary, html[data-look=hearth] .pair-ribbon-heading>b, html[data-look=hearth] .ribbon-pair b, html[data-look=hearth] .feature-banner p, html[data-look=hearth] .market-pair-tabs>button, html[data-look=hearth] .market-select select { font-size: 11.5px; }
+  html[data-look=hearth] .market-identity small, html[data-look=hearth] .market-card-chart>div>small, html[data-look=hearth] .market-card-tags .tag, html[data-look=hearth] .market-card-chart .market-change, html[data-look=hearth] .page-heading>.btn, html[data-look=hearth] .pair-browser .market-view-tabs>button, html[data-look=hearth] .pair-browser-tools>select, html[data-look=hearth] .pair-selection .btn { font-size: 11.5px; }
+  html[data-look=hearth] .pair-selection-stats>div, html[data-look=hearth] .studio-heading>span, html[data-look=hearth] .workspace-main .step b, html[data-look=hearth] .workspace-main .modrow small, html[data-look=hearth] .workspace-main .chip small, html[data-look=hearth] .workspace-main .bpromo-t>small, html[data-look=hearth] .workspace-main .bpromo-r>small, html[data-look=hearth] .sheet .pairrow small { font-size: 11.5px; }
+  html[data-look=hearth] .mobile-sidebar .side-label, html[data-look=hearth] .ember-footer>div:first-child>p, html[data-look=hearth] .footer-links { font-size: 11.5px; }
+  html[data-look=hearth] .tbl.tsp .cell::before, html[data-look=hearth] .tbl.tsp-model .cell[data-l]:not([data-l=""])::before, html[data-look=hearth] .topbar-actions .wallet-btn, html[data-look=hearth] .discover-copy>p, html[data-look=hearth] .discover-actions .btn, html[data-look=hearth] .market-view-tabs>button, html[data-look=hearth] .market-search>input, html[data-look=hearth] .market-card-link { font-size: 12px; }
+  html[data-look=hearth] .page-heading p, html[data-look=hearth] .pair-explainer p, html[data-look=hearth] .pair-explainer>a, html[data-look=hearth] .studio-heading p, html[data-look=hearth] .workspace-main .panel>p, html[data-look=hearth] .workspace-main .fld label, html[data-look=hearth] .workspace-main .modrow b, html[data-look=hearth] .workspace-main .tokhead .right .btn { font-size: 12px; }
+  html[data-look=hearth] .workspace-main .section-h>.muted, html[data-look=hearth] .workspace-main .bpromo-r>b, html[data-look=hearth] .wallet-landing-panel>p, html[data-look=hearth] .wallet-benefits p, html[data-look=hearth] .wallet-landing-actions .btn, html[data-look=hearth] .pair-mobile-selection .btn, html[data-look=hearth] .workspace-main .tokhead .ca { font-size: 12px; }
+}
+@media(max-width:580px) {
+  html[data-look=hearth] .hero-eyebrow, html[data-look=hearth] .hero-chain, html[data-look=hearth] .orbit-caption, html[data-look=hearth] .hero-steps>div>span, html[data-look=hearth] .platform-metric small, html[data-look=hearth] .feature-banner .eyebrow, html[data-look=hearth] .market-section-heading .eyebrow, html[data-look=hearth] .activity-panel .status-label { font-size: 10.5px; }
+  html[data-look=hearth] .activity-row>time, html[data-look=hearth] .launch-callout .eyebrow, html[data-look=hearth] .page-heading .eyebrow, html[data-look=hearth] .pair-provider, html[data-look=hearth] .wallet-landing>.eyebrow { font-size: 10.5px; }
+  html[data-look=hearth] .hero-assurances, html[data-look=hearth] .orbit-pair span>small, html[data-look=hearth] .hero-steps>div, html[data-look=hearth] .feature-banner p, html[data-look=hearth] .market-result-bar, html[data-look=hearth] .activity-row small, html[data-look=hearth] .footer-risk, html[data-look=hearth] .stock-pair-price>small { font-size: 11px; }
+  html[data-look=hearth] .pair-selection-label .eyebrow, html[data-look=hearth] .workspace-main .step b, html[data-look=hearth] .workspace-main .drop small, html[data-look=hearth] .workspace-main .chip small, html[data-look=hearth] .workspace-main .kpi .s, html[data-look=hearth] .workspace-main .chart-wrap .curve, html[data-look=hearth] .wallet-landing-note { font-size: 11px; }
+  html[data-look=hearth] .platform-metric>div>span, html[data-look=hearth] .market-section-heading .text-link, html[data-look=hearth] .market-card-tags .tag, html[data-look=hearth] .market-card-chart>div>small, html[data-look=hearth] .market-card-numbers>span, html[data-look=hearth] .market-curve>div, html[data-look=hearth] .market-curve b, html[data-look=hearth] .market-pagination { font-size: 11.5px; }
+  html[data-look=hearth] .activity-row>strong, html[data-look=hearth] .pair-explainer>a, html[data-look=hearth] .pair-browser-tools>select, html[data-look=hearth] .pair-result-count, html[data-look=hearth] .stock-pair-card>p, html[data-look=hearth] .pair-selection-stats>div, html[data-look=hearth] .pair-mint>span, html[data-look=hearth] .pair-mint details { font-size: 11.5px; }
+  html[data-look=hearth] .pair-disclaimer, html[data-look=hearth] .studio-heading>span, html[data-look=hearth] .workspace-main .dial .legend, html[data-look=hearth] .workspace-main .kpi .k, html[data-look=hearth] .wallet-landing-note { font-size: 11.5px; }
+  html[data-look=hearth] .live-list>div, html[data-look=hearth] .discover-copy>p, html[data-look=hearth] .discover-actions .btn, html[data-look=hearth] .hero-secondary, html[data-look=hearth] .orbit-pair span>b, html[data-look=hearth] .market-view-tabs>button, html[data-look=hearth] .market-pair-tabs>button, html[data-look=hearth] .market-search>input { font-size: 12px; }
+  html[data-look=hearth] .market-select select, html[data-look=hearth] .market-identity small, html[data-look=hearth] .market-card-chart .market-change, html[data-look=hearth] .market-card-link, html[data-look=hearth] .launch-callout .btn, html[data-look=hearth] .ember-footer>div:first-child>p, html[data-look=hearth] .page-heading>.btn, html[data-look=hearth] .pair-explainer p { font-size: 12px; }
+  html[data-look=hearth] .pair-browser .market-view-tabs>button, html[data-look=hearth] .pair-browser-tools .market-search>input, html[data-look=hearth] .pair-selection-identity p, html[data-look=hearth] .pair-mint code, html[data-look=hearth] .studio-heading p, html[data-look=hearth] .workspace-main .panel>p, html[data-look=hearth] .workspace-main .drop b, html[data-look=hearth] .workspace-main .modrow small { font-size: 12px; }
+  html[data-look=hearth] .workspace-main .dial .fine, html[data-look=hearth] .workspace-main .toggle>button, html[data-look=hearth] .workspace-main .subtabs>button, html[data-look=hearth] .wallet-benefits p, html[data-look=hearth] .wallet-landing-actions .btn { font-size: 12px; }
+}
+@media(min-width:1680px) {
+  html[data-look=hearth] .feature-banner .eyebrow { font-size: 11px; }
+  html[data-look=hearth] .market-card-tags .tag { font-size: 11.5px; }
+  html[data-look=hearth] .feature-banner p { font-size: 12px; }
+}
+@media(max-width:1250px) {
+  html[data-look=hearth] .hero-eyebrow, html[data-look=hearth] .platform-metric small, html[data-look=hearth] .workspace-main .step small { font-size: 10.5px; }
+  html[data-look=hearth] .side-label, html[data-look=hearth] .hero-assurances, html[data-look=hearth] .orbit-pair span>small, html[data-look=hearth] .feature-banner p { font-size: 11px; }
+  html[data-look=hearth] .platform-metric>div>span, html[data-look=hearth] .market-pair-tabs>button { font-size: 11.5px; }
+  html[data-look=hearth] .side-link, html[data-look=hearth] .discover-copy>p, html[data-look=hearth] .discover-actions .btn, html[data-look=hearth] .hero-secondary, html[data-look=hearth] .orbit-pair span>b, html[data-look=hearth] .workspace-main .step b { font-size: 12px; }
+}
+@media(max-width:1000px) {
+  html[data-look=hearth] .side-link>small, html[data-look=hearth] .hero-eyebrow, html[data-look=hearth] .hero-assurances, html[data-look=hearth] .orbit-pair span>small, html[data-look=hearth] .orbit-caption, html[data-look=hearth] .hero-steps>div, html[data-look=hearth] .hero-steps>div>span, html[data-look=hearth] .platform-metric small { font-size: 10.5px; }
+  html[data-look=hearth] .feature-banner .eyebrow, html[data-look=hearth] .pair-provider, html[data-look=hearth] .stock-pair-price>small { font-size: 10.5px; }
+  html[data-look=hearth] .network-card small, html[data-look=hearth] .sidebar-foot, html[data-look=hearth] .platform-metric>div>span, html[data-look=hearth] .stock-pair-card>p { font-size: 11px; }
+  html[data-look=hearth] .hero-secondary, html[data-look=hearth] .orbit-pair span>b, html[data-look=hearth] .feature-banner p, html[data-look=hearth] .market-card-tags .tag, html[data-look=hearth] .pair-explainer>a, html[data-look=hearth] .workspace-main .step b { font-size: 11.5px; }
+  html[data-look=hearth] .side-launch, html[data-look=hearth] .side-link, html[data-look=hearth] .discover-copy>p, html[data-look=hearth] .discover-actions .btn, html[data-look=hearth] .market-view-tabs>button, html[data-look=hearth] .pair-explainer p, html[data-look=hearth] .wallet-benefits p { font-size: 12px; }
+}
+@media(max-width:370px) {
+  html[data-look=hearth] .hero-assurances, html[data-look=hearth] .hero-eyebrow, html[data-look=hearth] .orbit-pair span>small, html[data-look=hearth] .platform-metric small, html[data-look=hearth] .feature-banner p, html[data-look=hearth] .pair-provider, html[data-look=hearth] .wallet-landing-note { font-size: 10.5px; }
+  html[data-look=hearth] .platform-metric>div>span { font-size: 11px; }
+  html[data-look=hearth] .topbar-actions .wallet-btn { font-size: 11.5px; }
+  html[data-look=hearth] .discover-copy>p, html[data-look=hearth] .orbit-pair span>b, html[data-look=hearth] .fee-orbit b { font-size: 12px; }
+}
+@media(max-height:900px) {
+  html[data-look=hearth] .side-link { font-size: 12px; }
+}
+@media(max-height:810px) {
+  html[data-look=hearth] .side-link { font-size: 12px; }
+}
+/* ---------- end of the small print ---------- */
+
+/* ---------- the bar ---------- */
+html[data-look=hearth] .ember-sidebar, html[data-look=hearth] .ember-topbar, html[data-look=hearth] .ember-mobile-tabs { display: none !important; }
+html[data-look=hearth] .skip-link { left: 16px; border-radius: 10px; }
+html[data-look=hearth] .workspace-main { margin-left: 0; }
+html[data-look=hearth] .workspace-main > .wrap, html[data-look=hearth] .workspace-main > .wrap.page.markets-wide { max-width: var(--hx-wrap); width: calc(100% - 64px); }
+/* the legal pages are for reading: a column, not the width of the screen */
+html[data-look=hearth] .workspace-main > .wrap.page.legal { max-width: 760px; }
+/* a page that carries no wrap of its own (Ghost) keeps the margins every other page has */
+html[data-look=hearth] .workspace-main > .page:not(.wrap) { max-width: var(--hx-wrap); width: calc(100% - 64px); margin-inline: auto; }
+html[data-look=hearth] .hx-bar { position: sticky; top: 0; z-index: 40; background: var(--hx-glass); -webkit-backdrop-filter: blur(20px) saturate(1.35); backdrop-filter: blur(20px) saturate(1.35); border-bottom: 1px solid var(--line); }
+/* a hairline of heat under the glass: one warm stretch of it wanders along the bar */
+html[data-look=hearth] .hx-bar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(var(--hx-flame), .75), rgba(233, 196, 106, .55), transparent) no-repeat; background-size: 34% 100%; animation: hx-drift 16s linear infinite; }
+@keyframes hx-drift { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+html[data-look=hearth] .hx-bar-in { display: flex; align-items: center; gap: 14px; height: 64px; padding: 0 28px; max-width: 1920px; margin: 0 auto; }
+html[data-look=hearth] .hx-brand { display: inline-flex; align-items: center; gap: 9px; flex: none; color: var(--ink); font: 660 23px/1 var(--disp); letter-spacing: -.045em; }
+html[data-look=hearth] .hx-brand img { width: 26px; height: 30px; filter: drop-shadow(0 0 9px rgba(var(--hx-glow), .5)) drop-shadow(0 3px 8px rgba(var(--hx-glow), .3)); transition: filter .3s, transform .3s; }
+html[data-look=hearth] .hx-brand:hover img { filter: drop-shadow(0 0 14px rgba(var(--hx-flame), .85)) drop-shadow(0 4px 12px rgba(var(--hx-glow), .55)); transform: translateY(-1px) scale(1.04); }
+html[data-look=hearth] .hx-demo { flex: none; font: 700 10px/1 var(--font); letter-spacing: .04em; padding: 5px 7px; border-radius: 7px; color: var(--gold-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent); }
+html[data-look=hearth] .hx-nav { display: flex; align-items: center; gap: 1px; flex: 1 1 auto; min-width: 0; height: 64px; margin-left: 6px; }
+html[data-look=hearth] .hx-place { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; height: 36px; padding: 0 12px; border-radius: 10px; color: var(--mut); font-weight: 560; font-size: 14.5px; white-space: nowrap; }
+html[data-look=hearth] .hx-place:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5.5%, transparent); }
+html[data-look=hearth] .hx-place.on { color: var(--ink); }
+/* the place you are in has an ember under it */
+html[data-look=hearth] .hx-nav > .hx-place.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -14px; height: 2px; border-radius: 2px; background: var(--hx-fire); box-shadow: 0 0 10px rgba(var(--hx-flame), .9), 0 -5px 16px rgba(var(--hx-glow), .55); }
+html[data-look=hearth] .hx-place small { font: 700 9.5px/1 var(--font); letter-spacing: .02em; padding: 3px 5px; border-radius: 5px; color: var(--orange-ink); background: color-mix(in srgb, var(--orange) 15%, transparent); }
+html[data-look=hearth] .hx-more { position: relative; flex: none; }
+html[data-look=hearth] .hx-more > button { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 10px 0 12px; border-radius: 10px; color: var(--mut); font-weight: 560; font-size: 14.5px; }
+html[data-look=hearth] .hx-more > button:hover, html[data-look=hearth] .hx-more.open > button, html[data-look=hearth] .hx-more > button.on { color: var(--ink); background: color-mix(in srgb, var(--ink) 5.5%, transparent); }
+html[data-look=hearth] .hx-more > button svg { transition: transform .2s; } html[data-look=hearth] .hx-more.open > button svg { transform: rotate(180deg); }
+html[data-look=hearth] .hx-more-menu { position: absolute; top: calc(100% + 10px); left: -8px; z-index: 60; min-width: 232px; padding: 8px; display: grid; gap: 1px; border-radius: 16px; background: var(--sur); box-shadow: var(--hx-rim), var(--shadow), 0 26px 40px -30px rgba(var(--hx-glow), .9); animation: hx-drop .18s cubic-bezier(.2, .8, .2, 1); }
+@keyframes hx-drop { from { opacity: 0; transform: translateY(-6px) scale(.985); } }
+html[data-look=hearth] .hx-more-menu .hx-place { height: 38px; padding: 0 10px; gap: 10px; color: var(--ink2); }
+html[data-look=hearth] .hx-more-menu .hx-place svg { color: var(--mut); flex: none; } html[data-look=hearth] .hx-more-menu .hx-place:hover svg, html[data-look=hearth] .hx-more-menu .hx-place.on svg { color: var(--orange); }
+html[data-look=hearth] .hx-more-menu .hx-place small { margin-left: auto; }
+html[data-look=hearth] .hx-more-sep { height: 1px; margin: 6px 4px; background: var(--line); }
+html[data-look=hearth] .hx-actions { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+html[data-look=hearth] .hx-search { display: flex; align-items: center; gap: 9px; height: 40px; width: clamp(170px, 18vw, 286px); padding: 0 9px 0 13px; border-radius: 12px; color: var(--mut); font-size: 13.5px; background: color-mix(in srgb, var(--ink) 4.5%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .hx-search:hover { color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line2); }
+html[data-look=hearth] .hx-search span { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-look=hearth] .hx-search kbd { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font: 600 11px/1 var(--font); color: var(--mut); box-shadow: inset 0 0 0 1px var(--line2); }
+/* molten: the one bright thing on the bar. White-hot on its upper edge, ember at the bottom, and it lights the glass under it. */
+html[data-look=hearth] .hx-create, html[data-look=hearth] .btn-cta { position: relative; color: #1A0E08; background: var(--hx-molten); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(122, 32, 10, .32), 0 10px 26px -12px rgba(var(--hx-glow), .85); text-shadow: 0 1px 0 rgba(255, 236, 200, .35); }
+html[data-look=hearth] .hx-create { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 40px; padding: 0 16px 0 12px; border-radius: 12px; font-weight: 660; font-size: 14px; white-space: nowrap; }
+html[data-look=hearth] .hx-create:hover, html[data-look=hearth] .btn-cta:hover:not(:disabled) { filter: brightness(1.07) saturate(1.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -1px 0 rgba(122, 32, 10, .32), 0 14px 34px -10px rgba(var(--hx-glow), 1), 0 0 0 4px rgba(var(--hx-flame), .12); transform: translateY(-1px); opacity: 1; }
+html[data-look=hearth] .hx-create:active, html[data-look=hearth] .btn-cta:active:not(:disabled) { transform: translateY(1px); filter: brightness(.96); }
+html[data-look=hearth] .hx-lang { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 0 4px; font-weight: 650; font-size: 12.5px; }
+html[data-look=hearth] .hx-lang button { color: var(--mut); padding: 6px 2px; } html[data-look=hearth] .hx-lang button[aria-pressed=true] { color: var(--ink); } html[data-look=hearth] .hx-lang button:hover { color: var(--ink); }
+html[data-look=hearth] .hx-lang i { font-style: normal; color: var(--line2); }
+html[data-look=hearth] .hx-icon, html[data-look=hearth] .hx-actions .bell, html[data-look=hearth] .hx-actions .xbtn { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; color: var(--ink2); background: color-mix(in srgb, var(--ink) 4.5%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .hx-icon:hover, html[data-look=hearth] .hx-actions .bell:hover, html[data-look=hearth] .hx-actions .xbtn:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2); }
+html[data-look=hearth] .hx-actions .xbtn { width: auto; min-width: 40px; padding: 0 11px; display: inline-flex; gap: 7px; font-size: 13px; font-weight: 600; }
+html[data-look=hearth] .hx-menu { display: none; }
+/* the wallet is the pale button: ash on soot */
+html[data-look=hearth] .hx-actions .wallet-btn { height: 40px; padding: 0 16px; border: 0; border-radius: 12px; font-weight: 660; font-size: 14px; color: var(--bg); background: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 8px 22px -14px rgba(0, 0, 0, .9); text-shadow: none; filter: none; }
+html[data-look=hearth] .hx-actions .wallet-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 90%, var(--orange)); transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 12px 26px -14px rgba(var(--hx-glow), .8); filter: none; }
+html[data-look=hearth] .hx-actions .wallet-btn[data-wallet=connected] { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: inset 0 0 0 1px var(--line2); }
+
+/* ---------- the live line ---------- */
+html[data-look=hearth] .hx-live { display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 28px; max-width: 1920px; margin: 0 auto; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+html[data-look=hearth] .hx-live-head { display: inline-flex; align-items: center; gap: 8px; flex: none; color: var(--mut); white-space: nowrap; }
+html[data-look=hearth] .hx-live-head b { color: var(--ink); font-weight: 650; }
+html[data-look=hearth] .hx-pulse { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--up); box-shadow: 0 0 8px var(--up); }
+html[data-look=hearth] .hx-pulse::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--up); opacity: 0; animation: hx-ring 2.4s ease-out infinite; }
+@keyframes hx-ring { from { transform: scale(.5); opacity: .8; } to { transform: scale(1.7); opacity: 0; } }
+html[data-look=hearth] .hx-tape { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; overflow: hidden; display: flex; align-items: center; -webkit-mask-image: linear-gradient(90deg, transparent, #000 34px, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(90deg, transparent, #000 34px, #000 calc(100% - 34px), transparent); }
+html[data-look=hearth] .hx-tape-track { display: inline-flex; align-items: center; gap: 8px; padding-right: 8px; white-space: nowrap; will-change: transform; animation: hx-tape calc(var(--n, 12) * 4.6s) linear infinite; }
+html[data-look=hearth] .hx-tape:hover .hx-tape-track, html[data-look=hearth] .hx-tape:focus-within .hx-tape-track { animation-play-state: paused; } /* it stops for whoever is reading it, with the pointer or the keyboard */
+@keyframes hx-tape { to { transform: translateX(-50%); } }
+html[data-look=hearth] .hx-tick { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 9px 0 4px; border-radius: 9px; color: var(--mut); background: color-mix(in srgb, var(--ink) 3.5%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .hx-tick:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2); }
+html[data-look=hearth] .hx-tick .av { border-radius: 6px; flex: none; }
+html[data-look=hearth] .hx-tick em { font-style: normal; font-weight: 650; } html[data-look=hearth] .hx-tick b { color: var(--ink); font-weight: 650; } html[data-look=hearth] .hx-tick small { font-size: 11.5px; opacity: .8; }
+html[data-look=hearth] .hx-tick.k-buy em { color: var(--up); } html[data-look=hearth] .hx-tick.k-sell em { color: var(--down); } html[data-look=hearth] .hx-tick.k-fee em { color: var(--gold-ink); }
+/* an event with no word of its own is told in the feed's sentence, cut where it runs long (the whole of it is the title); one about no coin has a coal for a face */
+html[data-look=hearth] .hx-tick-say { max-width: min(44ch, 60vw); overflow: hidden; text-overflow: ellipsis; color: var(--ink2); }
+html[data-look=hearth] .hx-tick-dot { flex: none; width: 7px; height: 7px; margin: 0 4px 0 6px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 8px rgba(var(--hx-glow), .8); }
+/* a tape that fits in the line stands still: there is nothing to scroll to */
+html[data-look=hearth] .hx-tape-track.hx-still { animation: none; padding-left: 34px; }
+/* a line that just arrived catches light once */
+html[data-look=hearth] .hx-tick.hx-fresh { animation: hx-catch 2.2s ease-out 1; }
+@keyframes hx-catch { 0% { background: rgba(var(--hx-flame), .34); box-shadow: inset 0 0 0 1px rgba(var(--hx-flame), .9), 0 0 22px rgba(var(--hx-glow), .7); } 100% { background: color-mix(in srgb, var(--ink) 3.5%, transparent); box-shadow: inset 0 0 0 1px var(--line), 0 0 0 rgba(var(--hx-glow), 0); } }
+html[data-look=hearth] .hx-quiet { color: var(--mut); padding-left: 34px; }
+html[data-look=hearth] .hx-live-tail { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+html[data-look=hearth] .hx-ember { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 6px; border-radius: 9px; color: var(--mut); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .hx-ember b { color: var(--ink); font-weight: 650; } html[data-look=hearth] .hx-ember:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 60%, transparent); }
+html[data-look=hearth] .hx-live .chain-pill { height: 26px; padding: 0 9px 0 6px; border: 0; border-radius: 9px; background: none; box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+
+/* ---------- phones: the places leave the bar for a dock ---------- */
+html[data-look=hearth] .hx-dock { display: none; }
+@media (max-width: 1240px) { html[data-look=hearth] .hx-search { width: 40px; padding: 0; justify-content: center; } html[data-look=hearth] .hx-search span, html[data-look=hearth] .hx-search kbd { display: none; } }
+@media (max-width: 980px) {
+  html[data-look=hearth] .hx-nav { display: none; } html[data-look=hearth] .hx-menu { display: grid; } html[data-look=hearth] .hx-bar-in { padding: 0 16px; gap: 10px; height: 58px; }
+  html[data-look=hearth] .hx-live { padding: 0 16px; } html[data-look=hearth] .hx-live-tail { display: none; }
+  html[data-look=hearth] .workspace-main > .wrap, html[data-look=hearth] .workspace-main > .wrap.page.markets-wide, html[data-look=hearth] .workspace-main > .page:not(.wrap) { width: calc(100% - 32px); }
+}
+@media (max-width: 760px) {
+  html[data-look=hearth] .hx-create, html[data-look=hearth] .hx-actions .hx-lang, html[data-look=hearth] .hx-actions .xbtn, html[data-look=hearth] .hx-demo { display: none; }
+  html[data-look=hearth] .hx-brand { font-size: 21px; } html[data-look=hearth] .hx-live-head span { display: none; } html[data-look=hearth] .hx-live { gap: 10px; height: 38px; }
+  html[data-look=hearth] .workspace-main { padding-bottom: calc(76px + var(--sab)); }
+  html[data-look=hearth] .hx-dock { position: fixed; left: 10px; right: 10px; bottom: calc(10px + var(--sab)); z-index: 45; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; height: 62px; padding: 0 6px; border-radius: 22px; background: var(--hx-glass); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); box-shadow: var(--hx-rim), 0 18px 40px -18px rgba(0, 0, 0, .8), 0 22px 34px -26px rgba(var(--hx-glow), .9); }
+  html[data-look=hearth] .hx-dock a { display: grid; justify-items: center; gap: 3px; color: var(--mut); font-size: 10.5px; font-weight: 600; }
+  html[data-look=hearth] .hx-dock a i { display: grid; place-items: center; width: 38px; height: 26px; border-radius: 10px; font-style: normal; }
+  html[data-look=hearth] .hx-dock a.on { color: var(--ink); } html[data-look=hearth] .hx-dock a.on i { color: var(--orange-ink); background: color-mix(in srgb, var(--orange) 13%, transparent); }
+  html[data-look=hearth] .hx-dock a.hx-make i { width: 46px; height: 46px; margin-top: -20px; border-radius: 16px; color: #1A0E08; background: var(--hx-molten); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 10px 24px -8px rgba(var(--hx-glow), .95); }
+  html[data-look=hearth] .hx-dock a.hx-make.on i { color: #1A0E08; background: var(--hx-molten); }
+}
+@media (prefers-reduced-motion: reduce) { html[data-look=hearth] body::before, html[data-look=hearth] .hx-bar::after, html[data-look=hearth] .hx-tape-track, html[data-look=hearth] .hx-pulse::after { animation: none !important; } }
+
+/* ---------- the markets: what the whole place is doing, then every coin ---------- */
+html[data-look=hearth] .hx-markets { padding-top: 36px; }
+html[data-look=hearth] .hx-explore { position: relative; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 26px 44px; padding-bottom: 28px; margin-bottom: 22px; }
+/* a seam of heat under the head of the page */
+html[data-look=hearth] .hx-explore::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, rgba(var(--hx-glow), .0), rgba(var(--hx-glow), .55) 18%, rgba(var(--hx-flame), .8) 46%, rgba(233, 196, 106, .5) 70%, transparent); box-shadow: 0 0 18px rgba(var(--hx-glow), calc(.5 * var(--hx-light))); }
+html[data-look=hearth] .hx-explore-say { flex: 1 1 300px; min-width: 0; }
+/* a title is lit from below, like everything in the room: ash at the top of the letters, flame at their feet. It catches once when the page opens. */
+html[data-look=hearth] .hx-title { margin: 0 0 10px -3px; padding-bottom: .06em; font: 540 clamp(46px, 5.3vw, 82px)/.96 var(--disp); letter-spacing: -.052em; color: var(--ink);
+  background: linear-gradient(180deg, var(--ink) 0, var(--ink) 36%, color-mix(in srgb, var(--ink) 55%, var(--orange)) 70%, var(--orange) 96%) 0 0 / 100% 100% no-repeat; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: hx-lit 1.5s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes hx-lit { from { background-size: 100% 260%; filter: brightness(.82); } to { background-size: 100% 100%; filter: none; } }
+html[data-look=hearth] .hx-explore-say p { margin: 0; color: var(--mut); font-size: 16px; }
+html[data-look=hearth] .hx-figures { display: flex; align-items: flex-end; flex-wrap: wrap; row-gap: 18px; }
+html[data-look=hearth] .hx-figure { display: grid; gap: 7px; padding: 2px 34px; border-left: 1px solid var(--line); }
+html[data-look=hearth] .hx-figure:first-child { padding-left: 0; border-left: 0; }
+html[data-look=hearth] .hx-figure span { color: var(--mut); font-size: 12.5px; white-space: nowrap; }
+html[data-look=hearth] .hx-figure b { font: 560 clamp(30px, 2.85vw, 44px)/1 var(--disp); letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--ink); }
+html[data-look=hearth] .hx-figure b i { font-style: normal; color: var(--mut); margin-right: 2px; }
+html[data-look=hearth] .hx-trend { display: grid; justify-items: center; gap: 9px; flex: none; }
+html[data-look=hearth] .hx-trend-h { display: inline-flex; align-items: center; gap: 6px; justify-self: start; margin-left: 4px; color: var(--mut); font-size: 12px; font-weight: 600; }
+html[data-look=hearth] .hx-trend-h .hx-flick { margin: 0; }
+html[data-look=hearth] .hx-trend-row { display: flex; align-items: center; padding-left: 12px; }
+html[data-look=hearth] .hx-trend-row a { position: relative; display: grid; margin-left: -12px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--bg); transition: transform .25s cubic-bezier(.2, .7, .2, 1), margin .25s; }
+html[data-look=hearth] .hx-trend-row a .av { border-radius: 50% !important; }
+html[data-look=hearth] .hx-trend-row a.hx-first { z-index: 2; box-shadow: 0 0 0 2.5px var(--bg), 0 0 30px rgba(var(--hx-glow), .75); }
+/* the first of them wears a ring of fire that turns */
+html[data-look=hearth] .hx-trend-row a.hx-first::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 14%, var(--coral) 30%, var(--orange) 52%, var(--gold) 70%, #FFF1CF 80%, transparent 86%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.4px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.4px)); filter: drop-shadow(0 0 5px rgba(var(--hx-flame), .9)); animation: hx-turn 3.4s linear infinite; }
+@keyframes hx-turn { to { transform: rotate(360deg); } }
+html[data-look=hearth] .hx-trend:hover .hx-trend-row a { margin-left: -5px; } html[data-look=hearth] .hx-trend-row a:hover { transform: translateY(-3px) scale(1.07); z-index: 3; }
+html[data-look=hearth] .hx-trend small { color: var(--mut); font-size: 12px; }
+/* a flame that flickers: the mark of what is hot right now */
+html[data-look=hearth] .hx-flick { display: inline-block; flex: none; margin-left: 6px; vertical-align: -2px; overflow: visible; transform-origin: 50% 100%; animation: hx-flick 1.8s ease-in-out infinite; filter: drop-shadow(0 0 4px rgba(var(--hx-glow), .7)); }
+html[data-look=hearth] .hx-flick .o { fill: var(--coral); } html[data-look=hearth] .hx-flick .i { fill: var(--gold); transform-origin: 50% 100%; transform-box: fill-box; animation: hx-flick 1.1s ease-in-out infinite reverse; }
+@keyframes hx-flick { 0%, 100% { transform: scale(1, 1) skewX(0); } 22% { transform: scale(.94, 1.08) skewX(-4deg); } 47% { transform: scale(1.04, .95) skewX(3deg); } 71% { transform: scale(.97, 1.05) skewX(-2deg); } }
+
+html[data-look=hearth] .hx-bar2 { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin: 4px 0 18px; }
+html[data-look=hearth] .hx-views { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-left: -12px; } html[data-look=hearth] .hx-views::-webkit-scrollbar { display: none; }
+html[data-look=hearth] .hx-views button { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; height: 42px; padding: 0 12px; border-radius: 10px; color: var(--mut); font: 600 15.5px/1 var(--font); white-space: nowrap; }
+html[data-look=hearth] .hx-views button:hover { color: var(--ink); } html[data-look=hearth] .hx-views button.on { color: var(--ink); }
+html[data-look=hearth] .hx-views button.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--hx-fire); box-shadow: 0 0 10px rgba(var(--hx-flame), .85); }
+html[data-look=hearth] .hx-views button span { padding: 3px 7px; border-radius: 999px; font: 650 11.5px/1 var(--font); color: var(--ink2); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+html[data-look=hearth] .hx-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+html[data-look=hearth] .hx-seg, html[data-look=hearth] .hx-layout { display: inline-flex; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .hx-seg button, html[data-look=hearth] .hx-layout button { display: grid; place-items: center; height: 32px; padding: 0 12px; border-radius: 9px; color: var(--mut); font-weight: 600; font-size: 13px; }
+html[data-look=hearth] .hx-layout button { width: 36px; padding: 0; }
+html[data-look=hearth] .hx-seg button:hover, html[data-look=hearth] .hx-layout button:hover { color: var(--ink); }
+html[data-look=hearth] .hx-seg button.on, html[data-look=hearth] .hx-layout button.on { color: var(--ink); background: var(--sur3); box-shadow: inset 0 1px 0 rgba(255, 244, 228, .09), 0 3px 10px -5px rgba(0, 0, 0, .7); }
+html[data-look=hearth] .hx-find, html[data-look=hearth] .hx-pick { position: relative; display: inline-flex; align-items: center; height: 38px; border-radius: 12px; color: var(--mut); font-size: 13px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .hx-find { gap: 8px; width: 196px; padding: 0 8px 0 12px; }
+html[data-look=hearth] .hx-find:focus-within, html[data-look=hearth] .hx-pick:focus-within { color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 70%, transparent), 0 0 0 4px rgba(var(--hx-flame), .12); }
+html[data-look=hearth] .hx-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font-size: 13.5px; color: var(--ink); }
+html[data-look=hearth] .hx-find button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--mut); } html[data-look=hearth] .hx-find button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+html[data-look=hearth] .hx-pick span { padding-left: 12px; white-space: nowrap; }
+html[data-look=hearth] .hx-pick select { -webkit-appearance: none; appearance: none; height: 100%; max-width: 172px; padding: 0 30px 0 12px; border: 0; outline: 0; background: none; font: 600 13px/1 var(--font); color: var(--ink); cursor: pointer; text-overflow: ellipsis; }
+html[data-look=hearth] .hx-pick.hx-sort select { padding-left: 6px; } html[data-look=hearth] .hx-pick select:disabled { opacity: .55; cursor: default; }
+html[data-look=hearth] .hx-pick select option { background: var(--sur); color: var(--ink); }
+html[data-look=hearth] .hx-pick > svg { position: absolute; right: 10px; pointer-events: none; }
+
+html[data-look=hearth] .hx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 14px; }
+html[data-look=hearth] .hx-cell { min-width: 0; animation: hx-rise .55s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 26ms); }
+@keyframes hx-rise { from { opacity: 0; transform: translateY(12px); } }
+/* the card: a plate of char. Its lower edge carries the coals' light, and how much of it is the coin's own doing (--heat, its volume today). */
+html[data-look=hearth] .hx-card { --heat: 0; --p: 0; position: relative; isolation: isolate; display: flex; flex-direction: column; height: 100%; overflow: hidden; border-radius: 18px; background: var(--hx-plate);
+  box-shadow: var(--hx-rim), inset 0 -1px 0 rgba(var(--hx-flame), calc(var(--heat) * .5)), 0 24px 34px -28px rgba(var(--hx-glow), calc(var(--heat) * var(--hx-light) * .95));
+  transition: transform .24s cubic-bezier(.2, .7, .2, 1), box-shadow .3s; }
+html[data-look=hearth] .hx-card::before { content: ''; position: absolute; inset: 42% 0 0 0; z-index: -1; pointer-events: none; background: radial-gradient(92% 100% at 50% 122%, rgba(var(--hx-glow), calc((.045 + var(--heat) * .25) * (.35 + .65 * var(--hx-light)))), transparent 72%); transition: opacity .3s; }
+html[data-look=hearth] .hx-card:hover { transform: translateY(-3px); box-shadow: var(--hx-rim), inset 0 0 0 1px rgba(var(--hx-flame), .3), inset 0 -1px 0 rgba(var(--hx-flame), .8), 0 30px 44px -26px rgba(var(--hx-glow), calc((.42 + var(--heat) * .55) * (.4 + .6 * var(--hx-light)))); }
+html[data-look=hearth] .hx-card:hover::before { background: radial-gradient(96% 100% at 50% 118%, rgba(var(--hx-glow), calc((.2 + var(--heat) * .22) * (.35 + .65 * var(--hx-light)))), transparent 74%); }
+html[data-look=hearth] .hx-card-hit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+html[data-look=hearth] .hx-card-top { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; grid-template-rows: 24px 20px; align-items: center; column-gap: 11px; padding: 14px 9px 0 14px; }
+html[data-look=hearth] .hx-card-av { position: relative; display: grid; grid-row: 1 / 3; align-self: start; }
+html[data-look=hearth] .hx-card-av .av { border-radius: 12px !important; box-shadow: 0 0 0 1px var(--line), 0 6px 14px -8px rgba(0, 0, 0, .7); }
+/* a coin that is hot right now carries a flame on its picture */
+html[data-look=hearth] .hx-card-av .hx-flick { position: absolute; right: -6px; bottom: -4px; margin: 0; width: 15px; height: 18px; filter: drop-shadow(0 0 1.5px var(--bg)) drop-shadow(0 0 5px rgba(var(--hx-glow), .9)); }
+html[data-look=hearth] .hx-card-top > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 620 16px/1.25 var(--disp); letter-spacing: -.022em; color: var(--ink); }
+html[data-look=hearth] .hx-card-top > small { grid-column: 2; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mut); font-size: 12px; white-space: nowrap; } html[data-look=hearth] .hx-card-top > small i { font-style: normal; opacity: .55; margin: 0 5px; }
+html[data-look=hearth] .hx-seal { display: grid; place-items: center; flex: none; color: var(--gold-ink); filter: drop-shadow(0 0 4px rgba(233, 196, 106, .55)); }
+html[data-look=hearth] .hx-acts { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; flex: none; }
+html[data-look=hearth] .hx-acts.hx-links a { height: 20px; opacity: .78; } html[data-look=hearth] .hx-acts.hx-links svg { width: 12.5px; height: 12.5px; } html[data-look=hearth] .hx-acts.hx-links img { width: 11px; height: 11px; }
+html[data-look=hearth] .hx-acts a, html[data-look=hearth] .hx-acts button { display: grid; place-items: center; width: 24px; height: 26px; padding: 0; border: 0; border-radius: 8px; color: var(--mut); background: none; }
+html[data-look=hearth] .hx-acts a:hover, html[data-look=hearth] .hx-acts button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+html[data-look=hearth] .hx-acts svg { width: 14px; height: 14px; } html[data-look=hearth] .hx-acts img { width: 12px; height: 12px; opacity: .72; }
+html[data-look=hearth] .hx-acts .watch-button.selected { color: var(--gold-ink); filter: drop-shadow(0 0 5px rgba(233, 196, 106, .7)); }
+html[data-look=hearth] .hx-card-tags { position: relative; display: flex; flex-wrap: nowrap; gap: 5px; height: 22px; padding: 0 14px; margin-top: 11px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+html[data-look=hearth] .hx-note { display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border-radius: 999px; font: 600 11px/1 var(--font); white-space: nowrap; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line2); }
+html[data-look=hearth] .hx-note[data-k=curated] { color: var(--gold-ink); background: color-mix(in srgb, var(--gold) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 46%, transparent); }
+html[data-look=hearth] .hx-note[data-k=grad] { color: var(--up); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--up) 42%, transparent); }
+html[data-look=hearth] .hx-note[data-k=paused] { color: var(--down); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--down) 45%, transparent); }
+/* the chart as flame */
+html[data-look=hearth] .hx-chart { position: relative; height: 78px; margin-top: 8px; }
+html[data-look=hearth] .hx-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+html[data-look=hearth] .hx-chart .line { fill: none; stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+html[data-look=hearth] .hx-chart .halo { fill: none; stroke-width: 8; vector-effect: non-scaling-stroke; stroke-linecap: round; opacity: calc((.12 + var(--heat, 0) * .34) * var(--hx-light)); filter: blur(5px); }
+/* the line is temperature: ember red at the window's lowest price, gold at its highest. On paper gold cannot be read, so the pale room's
+   flame runs a step deeper: dark ember to orange */
+html[data-look=hearth] .hx-chart .s0 { stop-color: #C4432C; } html[data-look=hearth] .hx-chart .s1 { stop-color: var(--coral); } html[data-look=hearth] .hx-chart .s2 { stop-color: #EE9440; }
+html[data-look=hearth][data-theme=dark] .hx-chart .s0 { stop-color: var(--coral); } html[data-look=hearth][data-theme=dark] .hx-chart .s1 { stop-color: var(--orange); } html[data-look=hearth][data-theme=dark] .hx-chart .s2 { stop-color: #FFE3A3; }
+html[data-look=hearth] .hx-chart .f0 { stop-color: var(--orange); stop-opacity: .3; } html[data-look=hearth] .hx-chart .f1 { stop-color: var(--coral); stop-opacity: .11; } html[data-look=hearth] .hx-chart .f2 { stop-color: var(--coral); stop-opacity: 0; }
+html[data-look=hearth] .hx-chart.hx-none path { fill: none; stroke: color-mix(in srgb, var(--mut) 55%, transparent); stroke-dasharray: 2 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+html[data-look=hearth] .hx-coal { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -6px; border-radius: 50%; background: var(--hx-hot); box-shadow: 0 0 0 2px rgba(var(--hx-flame), .32), 0 0 12px 3px rgba(var(--hx-flame), .78); }
+html[data-look=hearth] .hx-card:hover .hx-coal { animation: hx-coal 1.3s ease-in-out infinite; }
+@keyframes hx-coal { 50% { box-shadow: 0 0 0 4px rgba(var(--hx-flame), .2), 0 0 20px 6px rgba(var(--hx-flame), .95); } }
+html[data-look=hearth] .hx-cap { display: grid; gap: 5px; min-width: 0; padding: 8px 14px 0; margin-top: auto; }
+html[data-look=hearth] .hx-cap small { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; color: var(--mut); font-size: 11.5px; white-space: nowrap; }
+html[data-look=hearth] .hx-cap strong { font: 600 26px/1 var(--disp); letter-spacing: -.04em; color: var(--ink); font-variant-numeric: tabular-nums; }
+html[data-look=hearth] .hx-chg { font-size: 11.5px; font-weight: 650; white-space: nowrap; } html[data-look=hearth] .hx-chg.up { color: var(--up); } html[data-look=hearth] .hx-chg.down { color: var(--down); } html[data-look=hearth] .hx-chg i { font-style: normal; font-weight: 500; color: var(--mut); }
+html[data-look=hearth] .hx-stats { display: grid; grid-template-columns: 1.25fr 1fr auto; gap: 10px; margin: 13px 14px 0; padding-top: 11px; border-top: 1px solid var(--line); }
+html[data-look=hearth] .hx-stats div { display: grid; gap: 3px; min-width: 0; } html[data-look=hearth] .hx-stats div:last-child { text-align: right; }
+html[data-look=hearth] .hx-stats dt { color: var(--mut); font-size: 11px; white-space: nowrap; } html[data-look=hearth] .hx-stats dd { margin: 0; color: var(--ink); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the bonding curve is the card's lower edge: it burns from the left as the curve fills, and is gold once the coin has graduated */
+html[data-look=hearth] .hx-curve { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 11px; padding: 0 14px 12px; font-size: 11px; color: var(--mut); }
+html[data-look=hearth] .hx-curve b { display: inline-flex; align-items: center; font-weight: 650; color: var(--ink2); font-variant-numeric: tabular-nums; } html[data-look=hearth] .hx-card.hx-done .hx-curve b { color: var(--gold-ink); }
+html[data-look=hearth] .hx-curve i { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+html[data-look=hearth] .hx-curve i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--p) * 100%); border-radius: 0 2px 2px 0; background: var(--hx-fire); box-shadow: 0 0 10px rgba(var(--hx-flame), .9); }
+html[data-look=hearth] .hx-card.hx-done .hx-curve i::after { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 45%, transparent), var(--gold) 60%, var(--hx-hot)); box-shadow: 0 0 9px rgba(233, 196, 106, .65); }
+/* a trade landing on a card flares it once, and says what it was */
+html[data-look=hearth] .hx-card[class*=flare-]::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; animation: hx-flare 1.7s ease-out both; }
+html[data-look=hearth] .hx-card.flare-buy::after { box-shadow: inset 0 0 0 1px var(--up), inset 0 -46px 50px -40px var(--up); } html[data-look=hearth] .hx-card.flare-sell::after { box-shadow: inset 0 0 0 1px var(--down), inset 0 -46px 50px -40px var(--down); }
+@keyframes hx-flare { from { opacity: 1; } to { opacity: 0; } }
+html[data-look=hearth] .hx-splash { position: absolute; top: 92px; right: 12px; z-index: 3; padding: 4px 9px; border-radius: 999px; font: 700 12px/1 var(--font); pointer-events: none; color: #06211D; background: var(--up); box-shadow: 0 6px 18px -6px var(--up); animation: hx-splash 1.8s ease-out both; }
+html[data-look=hearth] .hx-splash.sell { color: #2A0D05; background: var(--down); box-shadow: 0 6px 18px -6px var(--down); }
+@keyframes hx-splash { 0% { opacity: 0; transform: translateY(8px) scale(.9); } 12% { opacity: 1; transform: none; } 78% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px); } }
+html[data-look=hearth] .hx-skel { gap: 12px; padding: 14px; min-height: 236px; }
+
+/* the same coins as a list */
+html[data-look=hearth] .hx-list { overflow-x: auto; border-radius: 18px; background: var(--hx-plate); box-shadow: var(--hx-rim); animation: hx-rise .45s cubic-bezier(.2, .7, .2, 1) both; }
+html[data-look=hearth] .hx-list table { width: 100%; min-width: 1120px; border-collapse: collapse; }
+html[data-look=hearth] .hx-list th { padding: 15px 12px 13px; text-align: left; font: 500 12.5px/1 var(--font); color: var(--mut); white-space: nowrap; border-bottom: 1px solid var(--line); }
+html[data-look=hearth] .hx-list td { padding: 11px 12px; vertical-align: middle; white-space: nowrap; font-size: 14px; color: var(--ink); border-bottom: 1px solid var(--line); }
+html[data-look=hearth] .hx-list tbody tr:last-child td { border-bottom: 0; }
+html[data-look=hearth] .hx-list tbody tr { cursor: pointer; transition: background .15s; }
+html[data-look=hearth] .hx-list tbody tr:hover { background: color-mix(in srgb, var(--ink) 3.2%, transparent); }
+/* a hot coin has an ember on its left edge */
+html[data-look=hearth] .hx-list tbody td:first-child { box-shadow: inset 2px 0 0 rgba(var(--hx-flame), calc(var(--heat, 0) * .95)); }
+html[data-look=hearth] .hx-list .hx-n { width: 52px; text-align: center; color: var(--mut); font-variant-numeric: tabular-nums; }
+html[data-look=hearth] .hx-list .hx-r { text-align: right; font-variant-numeric: tabular-nums; } html[data-look=hearth] .hx-list td b { font-weight: 650; }
+html[data-look=hearth] .hx-list .hx-coin a { display: flex; align-items: center; gap: 12px; }
+html[data-look=hearth] .hx-list .hx-coin .av { flex: none; border-radius: 12px !important; box-shadow: 0 0 0 1px var(--line); }
+html[data-look=hearth] .hx-list .hx-coin a > span { display: grid; gap: 5px; min-width: 0; }
+html[data-look=hearth] .hx-list .hx-coin b { display: flex; align-items: baseline; gap: 7px; font: 620 15.5px/1.15 var(--disp); letter-spacing: -.02em; }
+html[data-look=hearth] .hx-list .hx-coin b em { font: 500 12.5px/1 var(--font); letter-spacing: 0; font-style: normal; color: var(--mut); } html[data-look=hearth] .hx-list .hx-coin b u { font: 650 11.5px/1 var(--font); letter-spacing: 0; text-decoration: none; color: var(--ink2); }
+html[data-look=hearth] .hx-list .hx-coin b .hx-flick { margin-left: -2px; align-self: center; }
+html[data-look=hearth] .hx-list .hx-coin small { display: flex; gap: 5px; }
+html[data-look=hearth] .hx-list .hx-know { white-space: normal; } html[data-look=hearth] .hx-list .hx-know .hx-note { margin: 2px 5px 2px 0; }
+html[data-look=hearth] .hx-list .hx-vol i { position: relative; display: block; width: 84px; height: 2px; margin: 7px 0 0 auto; border-radius: 2px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+html[data-look=hearth] .hx-list .hx-vol i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w, 0%); border-radius: 2px; background: var(--hx-fire); }
+html[data-look=hearth] .hx-list .hx-prog span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink2); } html[data-look=hearth] .hx-list .hx-prog .hx-ok { color: var(--gold-ink); font-weight: 600; }
+html[data-look=hearth] .hx-list .hx-prog .hx-meter i { position: relative; width: 66px; height: 4px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--ink) 9%, transparent); } html[data-look=hearth] .hx-list .hx-prog .hx-meter i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w, 0%); background: var(--hx-fire); } html[data-look=hearth] .hx-list .hx-prog .hx-meter em { font-style: normal; font-variant-numeric: tabular-nums; }
+html[data-look=hearth] .hx-list .hx-since .hx-chart { width: 132px; height: 38px; margin: 0; } html[data-look=hearth] .hx-list .hx-since .hx-coal { width: 5px; height: 5px; margin: -2.5px 0 0 -4px; }
+html[data-look=hearth] .hx-list .hx-end > div { display: flex; align-items: center; justify-content: flex-end; gap: 2px; } html[data-look=hearth] .hx-list .hx-end .hx-links a { height: 26px; }
+html[data-look=hearth] .hx-empty { display: grid; justify-items: center; gap: 8px; padding: 64px 20px; border-radius: 18px; text-align: center; color: var(--mut); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .hx-empty h3 { font-size: 22px; color: var(--ink); } html[data-look=hearth] .hx-empty p { margin: 0 0 10px; } html[data-look=hearth] .hx-empty > svg { color: var(--orange); }
+html[data-look=hearth] .hx-pages { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 20px; color: var(--mut); font-size: 13px; }
+html[data-look=hearth] .hx-pages span { margin-right: auto; } html[data-look=hearth] .hx-pages b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+html[data-look=hearth] .hx-pages button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line); } html[data-look=hearth] .hx-pages button:hover:not(:disabled) { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2); } html[data-look=hearth] .hx-pages button:disabled { opacity: .35; cursor: default; }
+@media (max-width: 1180px) { html[data-look=hearth] .hx-figure { padding: 2px 24px; } html[data-look=hearth] .hx-trend { display: none; } }
+@media (max-width: 760px) {
+  html[data-look=hearth] .hx-markets { padding-top: 22px; } html[data-look=hearth] .hx-explore { gap: 20px; padding-bottom: 22px; margin-bottom: 16px; }
+  html[data-look=hearth] .hx-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 0; width: 100%; } html[data-look=hearth] .hx-figure { padding: 0 0 0 16px; } html[data-look=hearth] .hx-figure:nth-child(odd) { padding-left: 0; border-left: 0; } html[data-look=hearth] .hx-figure span { white-space: normal; }
+  html[data-look=hearth] .hx-tools { width: 100%; } html[data-look=hearth] .hx-find { flex: 1 1 150px; width: auto; } html[data-look=hearth] .hx-layout { display: none; } html[data-look=hearth] .hx-seg { overflow-x: auto; max-width: 100%; }
+  html[data-look=hearth] .hx-grid { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 10px; }
+  html[data-look=hearth] .hx-stats { grid-template-columns: 1fr 1fr; } html[data-look=hearth] .hx-stats div:last-child { display: none; } html[data-look=hearth] .hx-stats div:nth-child(2) { text-align: right; } html[data-look=hearth] .hx-cap strong { font-size: 23px; }
+  html[data-look=hearth] .hx-card .hx-links, html[data-look=hearth] .hx-card .hx-acts > button:first-child { display: none; } html[data-look=hearth] .hx-card-top { grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 9px; padding: 12px 6px 0 12px; } html[data-look=hearth] .hx-card-av .av { width: 38px !important; height: 38px !important; }
+  html[data-look=hearth] .hx-card-tags, html[data-look=hearth] .hx-cap { padding-left: 12px; padding-right: 12px; } html[data-look=hearth] .hx-stats { margin-left: 12px; margin-right: 12px; } html[data-look=hearth] .hx-curve { padding-left: 12px; padding-right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { html[data-look=hearth] .hx-title, html[data-look=hearth] .hx-cell, html[data-look=hearth] .hx-list, html[data-look=hearth] .hx-flick, html[data-look=hearth] .hx-flick .i, html[data-look=hearth] .hx-trend-row a.hx-first::before, html[data-look=hearth] .hx-coal { animation: none !important; } }
+
+/* ===================================================================================================================
+   The rest of the site wears the look through the classic sheets' own names: every surface becomes a plate of char
+   lit from below, titles are lit like the page's own, labels are set in sentence case at a size that can be read.
+   =================================================================================================================== */
+
+/* ---------- the page and its titles ---------- */
+html[data-look=hearth] .workspace-main > .page { padding: 34px 0 56px; }
+html[data-look=hearth] .page-heading { margin: 0 0 26px; gap: 18px; align-items: flex-end; }
+html[data-look=hearth] .page-heading h1, html[data-look=hearth] .workspace-main .section-h > h1, html[data-look=hearth] .ph-copy h1, html[data-look=hearth] .discover-copy h1 { font: 560 clamp(34px, 3.5vw, 52px)/1 var(--disp); letter-spacing: -.045em; padding-bottom: .06em; color: var(--ink);
+  background: linear-gradient(180deg, var(--ink) 0, var(--ink) 40%, color-mix(in srgb, var(--ink) 55%, var(--orange)) 76%, var(--orange) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+html[data-look=hearth] .page-heading h1 .coral-dot, html[data-look=hearth] .ph-copy h1 .coral-dot { -webkit-text-fill-color: var(--coral); }
+html[data-look=hearth] .ph-copy h1 em { font-style: normal; -webkit-text-fill-color: var(--orange-ink); }
+html[data-look=hearth] .page-heading p, html[data-look=hearth] .ph-copy p { color: var(--mut); font-size: 15.5px; margin-top: 8px; max-width: 64ch; }
+html[data-look=hearth] .workspace-main .section-h > h2 { font: 600 clamp(22px, 2vw, 28px)/1.1 var(--disp); letter-spacing: -.035em; }
+html[data-look=hearth] .workspace-main .section-h > .muted, html[data-look=hearth] .workspace-main .section-h > a { font-size: 13px; }
+/* the small line over a title: quiet, not shouted */
+html[data-look=hearth] .eyebrow, html[data-look=hearth] .ph-eyebrow { font: 600 11.5px/1.4 var(--font); letter-spacing: .05em; color: var(--mut); }
+html[data-look=hearth] .ph-eyebrow i { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+
+/* ---------- the plate ---------- */
+html[data-look=hearth] .card, html[data-look=hearth] .workspace-main .card, html[data-look=hearth] .workspace-main .ticket, html[data-look=hearth] .workspace-main .panel, html[data-look=hearth] .swap, html[data-look=hearth] .chart,
+html[data-look=hearth] .stat, html[data-look=hearth] .platform-metrics, html[data-look=hearth] .activity-panel, html[data-look=hearth] .launch-callout, html[data-look=hearth] .feature-banner, html[data-look=hearth] .network-card,
+html[data-look=hearth] .stock-pair-card, html[data-look=hearth] .pair-selection, html[data-look=hearth] .pair-ribbon, html[data-look=hearth] .pair-explainer, html[data-look=hearth] .market-empty, html[data-look=hearth] .tsp-tile,
+html[data-look=hearth] .live-wallet, html[data-look=hearth] .market-table-scroll, html[data-look=hearth] .frail, html[data-look=hearth] .workspace-main .dial, html[data-look=hearth] .cf-card, html[data-look=hearth] .workspace-main .kpis,
+html[data-look=hearth] .market-card, html[data-look=hearth] .workspace-main .tbl {
+  background: var(--hx-plate); border-color: transparent; border-radius: var(--r); box-shadow: var(--hx-rim); }
+html[data-look=hearth] .workspace-main .met-hero, html[data-look=hearth] .workspace-main .arena-hero, html[data-look=hearth] .workspace-main .vault-hero, html[data-look=hearth] .workspace-main .council-hero, html[data-look=hearth] .workspace-main .cp-hero, html[data-look=hearth] .page-hero {
+  border-color: transparent; border-radius: 22px; box-shadow: var(--hx-rim), inset 0 -1px 0 rgba(var(--hx-flame), .35), 0 30px 46px -34px rgba(var(--hx-glow), calc(.8 * var(--hx-light)));
+  background: radial-gradient(70% 120% at 50% 128%, rgba(var(--hx-glow), calc(.16 * (.4 + .6 * var(--hx-light)))), transparent 70%), var(--hx-plate); }
+html[data-look=hearth] .page-hero { padding: 26px 28px 24px; margin: 0 0 24px; }
+html[data-look=hearth] .page-hero::before { height: 1px; opacity: .9; background: linear-gradient(90deg, transparent, rgba(var(--hx-flame), .8), rgba(233, 196, 106, .6), transparent); }
+html[data-look=hearth] .ph-glow, html[data-look=hearth] .ph-dots { display: none; }
+html[data-look=hearth] .ph-mark { border-radius: 16px; color: #1A0E08; background: var(--hx-molten); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 12px 26px -10px rgba(var(--hx-glow), .9); }
+html[data-look=hearth] .ph-mark::after { display: none; }
+html[data-look=hearth] .ph-stats > div { padding: 2px 22px; border-left: 1px solid var(--line); }
+html[data-look=hearth] .ph-stats b { font: 560 28px/1 var(--disp); letter-spacing: -.035em; } html[data-look=hearth] .ph-stats span { font-size: 12px; color: var(--mut); letter-spacing: 0; text-transform: none; }
+html[data-look=hearth] .ph-tab, html[data-look=hearth] .ph-tabs .ph-tab { height: 34px; padding: 0 13px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); color: var(--mut); font-weight: 600; font-size: 13px; }
+html[data-look=hearth] .ph-tab.on { color: var(--ink); background: var(--sur3); box-shadow: inset 0 0 0 1px var(--line2), inset 0 -2px 0 var(--orange); }
+/* what can be opened lifts, and the coals show under it */
+html[data-look=hearth] .stock-pair-card, html[data-look=hearth] .feature-banner, html[data-look=hearth] .cf-card, html[data-look=hearth] .market-card { transition: transform .22s cubic-bezier(.2, .7, .2, 1), box-shadow .3s; }
+html[data-look=hearth] .stock-pair-card:hover, html[data-look=hearth] .feature-banner:hover, html[data-look=hearth] a.cf-card:hover, html[data-look=hearth] .market-card:hover { transform: translateY(-2px); box-shadow: var(--hx-rim), inset 0 0 0 1px rgba(var(--hx-flame), .3), inset 0 -1px 0 rgba(var(--hx-flame), .75), 0 28px 40px -28px rgba(var(--hx-glow), calc(.75 * var(--hx-light) + .12)); }
+
+/* ---------- buttons ---------- */
+html[data-look=hearth] .btn { height: 40px; padding: 0 16px; border-radius: 12px; font-weight: 640; font-size: 14px; letter-spacing: 0; }
+html[data-look=hearth] .btn-lg { height: 50px; padding: 0 24px; border-radius: 14px; font-size: 15.5px; } html[data-look=hearth] .btn-sm { height: 32px; padding: 0 12px; border-radius: 10px; font-size: 12.5px; }
+html[data-look=hearth] .btn-icon { width: 40px; padding: 0; border-radius: 12px; } html[data-look=hearth] .btn-sm.btn-icon { width: 32px; border-radius: 10px; }
+html[data-look=hearth] .btn-ink { color: #1A0E08; background: var(--hx-molten); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(122, 32, 10, .32), 0 10px 26px -12px rgba(var(--hx-glow), .85); }
+html[data-look=hearth] .btn-ink:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); opacity: 1; }
+html[data-look=hearth] .btn-ghost { border: 0; color: var(--ink); background: color-mix(in srgb, var(--ink) 3%, transparent); box-shadow: inset 0 0 0 1px var(--line2); }
+html[data-look=hearth] .btn-ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent); opacity: 1; }
+html[data-look=hearth] .btn-soft { color: var(--ink); background: var(--sur3); box-shadow: inset 0 1px 0 rgba(255, 244, 228, .07), inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .btn-soft:hover:not(:disabled) { background: color-mix(in srgb, var(--sur3) 86%, var(--orange)); opacity: 1; }
+html[data-look=hearth] .btn-up { color: #04211C; background: linear-gradient(180deg, color-mix(in srgb, var(--up) 70%, #fff), var(--up) 46%, color-mix(in srgb, var(--up) 82%, #000)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 10px 26px -14px var(--up); }
+html[data-look=hearth] .btn-down { color: #2A0D05; background: linear-gradient(180deg, color-mix(in srgb, var(--down) 70%, #fff), var(--down) 46%, color-mix(in srgb, var(--down) 84%, #000)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 10px 26px -14px var(--down); }
+html[data-look=hearth] .btn-up:hover:not(:disabled), html[data-look=hearth] .btn-down:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); opacity: 1; }
+html[data-look=hearth] .btn:disabled { opacity: .45; filter: saturate(.6); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .linkish, html[data-look=hearth] .cf-linkbtn { color: var(--orange-ink); }
+
+/* ---------- tags and chips ---------- */
+html[data-look=hearth] .tag { height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 620; color: var(--ink2); background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .chip-sm { height: 32px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink2); }
+html[data-look=hearth] .chip-sm:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2); }
+html[data-look=hearth] .chip-sm.on { color: var(--ink); background: var(--sur3); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 65%, transparent), 0 0 0 3px rgba(var(--hx-flame), .1); }
+html[data-look=hearth] .ca { height: 32px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+/* a face with no picture and no colour of its own (a trader whose picture did not load): initials that can be read on the plate */
+html[data-look=hearth] .av:not([style*=background]) { color: var(--ink2); background: var(--sur3); }
+
+/* ---------- tabs and switches between views ---------- */
+html[data-look=hearth] .workspace-main .subtabs { display: flex; gap: 2px; padding-top: 6px; margin-top: 22px; border-bottom: 1px solid var(--line); }
+html[data-look=hearth] .subtabs button { position: relative; height: 42px; padding: 0 13px; border: 0; border-radius: 10px 10px 0 0; background: none; color: var(--mut); font-weight: 600; font-size: 14.5px; }
+html[data-look=hearth] .subtabs button:hover { color: var(--ink); }
+html[data-look=hearth] .subtabs button.on { color: var(--ink); background: none; border: 0; }
+html[data-look=hearth] .subtabs button.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--hx-fire); box-shadow: 0 0 10px rgba(var(--hx-flame), .85); }
+html[data-look=hearth] .workspace-main .tabs, html[data-look=hearth] .seg2, html[data-look=hearth] .toggle { padding: 3px; gap: 2px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .tabs button, html[data-look=hearth] .seg2 button, html[data-look=hearth] .toggle button { border-radius: 9px; color: var(--mut); font-weight: 600; }
+html[data-look=hearth] .tabs button { height: 32px; padding: 0 12px; font-size: 13px; } html[data-look=hearth] .seg2 button { height: 26px; padding: 0 10px; font-size: 12.5px; }
+html[data-look=hearth] .tabs button:hover, html[data-look=hearth] .seg2 button:hover, html[data-look=hearth] .toggle button:hover { color: var(--ink); }
+html[data-look=hearth] .tabs button.on, html[data-look=hearth] .seg2 button.on, html[data-look=hearth] .toggle button.on { color: var(--ink); background: var(--sur3); box-shadow: inset 0 1px 0 rgba(255, 244, 228, .09), 0 3px 10px -5px rgba(0, 0, 0, .7); }
+
+/* ---------- fields: a well in the plate, and it warms when you are in it ---------- */
+html[data-look=hearth] .inp, html[data-look=hearth] .input, html[data-look=hearth] .cf-textarea, html[data-look=hearth] .field, html[data-look=hearth] select.inp, html[data-look=hearth] textarea.inp {
+  border: 0; border-radius: 12px; color: var(--ink); background: color-mix(in srgb, var(--ink) 3.5%, var(--panel-soft)); box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 6px -3px rgba(0, 0, 0, .5); }
+html[data-look=hearth] .inp:focus, html[data-look=hearth] .input:focus, html[data-look=hearth] .cf-textarea:focus, html[data-look=hearth] .field:focus-within, html[data-look=hearth] .inp:focus-within {
+  outline: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 72%, transparent), 0 0 0 4px rgba(var(--hx-flame), .13), 0 12px 26px -18px rgba(var(--hx-glow), .9); }
+html[data-look=hearth] .field { border-radius: 16px; }
+/* the launch form: a field with a hint under it does not push its neighbour's input down, and a field you are in warms like every other */
+html[data-look=hearth] .fld { align-content: start; }
+html[data-look=hearth] .fld input, html[data-look=hearth] .fld textarea { border-color: var(--line); background: color-mix(in srgb, var(--ink) 3.5%, var(--panel-soft)); box-shadow: inset 0 2px 6px -3px rgba(0, 0, 0, .5); transition: border-color .16s, box-shadow .2s; }
+html[data-look=hearth] .fld input:focus, html[data-look=hearth] .fld textarea:focus { outline: 0; border-color: color-mix(in srgb, var(--orange) 78%, transparent); box-shadow: 0 0 0 4px rgba(var(--hx-flame), .16), 0 12px 26px -18px rgba(var(--hx-glow), .9); }
+html[data-look=hearth] .lbl { font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink2); }
+html[data-look=hearth] .fine { color: var(--mut); }
+html[data-look=hearth] .sel { height: 38px; border: 0; border-radius: 12px; background: var(--sur3); box-shadow: inset 0 1px 0 rgba(255, 244, 228, .07), inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .workspace-main .note { border: 0; border-radius: 12px; font-size: 12.5px; line-height: 1.55; background: color-mix(in srgb, var(--ink) 3.5%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-look=hearth] .workspace-main .err { border-radius: 12px; font-size: 12.5px; line-height: 1.55; }
+
+/* ---------- tables ---------- */
+html[data-look=hearth] .workspace-main .tbl { gap: 0; overflow: hidden; }
+html[data-look=hearth] .workspace-main .tbl .tr { padding: 13px 16px; border-radius: 0; background: none; border-bottom: 1px solid var(--line); box-shadow: none; }
+html[data-look=hearth] .workspace-main .tbl .tr:last-child { border-bottom: 0; } html[data-look=hearth] .workspace-main .tbl .tr:not(.th):hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+html[data-look=hearth] .workspace-main .tbl .th { padding: 13px 16px 11px; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--mut); background: none; }
+html[data-look=hearth] .market-table { font-size: 13.5px; } html[data-look=hearth] .market-table th { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--mut); }
+
+/* ---------- figures in a row ---------- */
+html[data-look=hearth] .workspace-main .kpis { margin: 20px 0; overflow: hidden; }
+html[data-look=hearth] .workspace-main .kpi { padding: 18px 20px; border-color: var(--line); }
+html[data-look=hearth] .workspace-main .kpi .k { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--mut); }
+html[data-look=hearth] .workspace-main .kpi .v { font: 580 clamp(22px, 2vw, 28px)/1.1 var(--disp); letter-spacing: -.035em; margin: 6px 0 5px; }
+html[data-look=hearth] .workspace-main .kpi .s { font-size: 11.5px; letter-spacing: 0; text-transform: none; }
+html[data-look=hearth] .stat { border-radius: 16px; padding: 14px 18px; }
+
+/* ---------- word from the house ---------- */
+html[data-look=hearth] .demo-notice { gap: 9px; margin-bottom: 16px; padding: 10px 14px; border: 0; border-radius: 12px; font-size: 12.5px; line-height: 1.5; color: var(--gold-ink); background: color-mix(in srgb, var(--gold) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 26%, transparent); }
+html[data-look=hearth] .data-warning { border: 0; border-radius: 14px; font-size: 13px; background: color-mix(in srgb, var(--coral) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 34%, transparent); }
+html[data-look=hearth] .billboard { border: 0; border-radius: 20px; padding: 18px 20px; background: radial-gradient(60% 150% at 0% 120%, rgba(var(--hx-glow), calc(.2 * (.4 + .6 * var(--hx-light)))), transparent 70%), var(--hx-plate); box-shadow: var(--hx-rim), inset 0 -1px 0 rgba(var(--hx-flame), .4), 0 26px 40px -32px rgba(var(--hx-glow), calc(.8 * var(--hx-light))); }
+html[data-look=hearth] .empty { border-radius: var(--r); } html[data-look=hearth] .empty b { font: 600 19px/1.2 var(--disp); letter-spacing: -.025em; }
+/* a page that has nothing but its empty word (no such page, no such coin): the word is the page */
+html[data-look=hearth] .workspace-main > .wrap.page > .empty:only-child { display: grid; justify-items: center; gap: 14px; padding: clamp(60px, 16vh, 150px) 20px; text-align: center; }
+html[data-look=hearth] .workspace-main > .wrap.page > .empty:only-child b { font: 560 clamp(30px, 4vw, 50px)/1.04 var(--disp); letter-spacing: -.045em; color: var(--ink); }
+html[data-look=hearth] .workspace-main > .wrap.page > .empty:only-child a { font-size: 15px; }
+html[data-look=hearth] .skel { border-radius: 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 5%, transparent), color-mix(in srgb, var(--orange) 14%, transparent), color-mix(in srgb, var(--ink) 5%, transparent)); background-size: 200% 100%; }
+html[data-look=hearth] .spin { border-color: var(--orange); border-right-color: transparent; }
+
+/* ---------- what opens over the page ---------- */
+html[data-look=hearth] .sheet-back, html[data-look=hearth] .wmodal-back { background: rgba(6, 4, 3, .66); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); }
+html[data-look=hearth] .sheet, html[data-look=hearth] .wmodal, html[data-look=hearth] .inbox { border: 0; border-radius: 22px; background: radial-gradient(90% 60% at 50% 118%, rgba(var(--hx-glow), calc(.13 * var(--hx-light))), transparent 70%), var(--sur); box-shadow: var(--hx-rim), 0 40px 100px -30px rgba(0, 0, 0, .9), 0 30px 60px -40px rgba(var(--hx-glow), .9); }
+html[data-look=hearth] .sheet.side { border-radius: 0 22px 22px 0; } html[data-look=hearth] .sheet.bottom { border-radius: 22px 22px 0 0; }
+html[data-look=hearth] .sheet .sh { padding: 20px 22px 16px; border-bottom: 1px solid var(--line); } html[data-look=hearth] .sheet .sh h3 { font: 600 20px/1.2 var(--disp); letter-spacing: -.03em; }
+html[data-look=hearth] .sheet .sh .x, html[data-look=hearth] .wclose { border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink2); }
+html[data-look=hearth] .pairsearch { border-radius: 14px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); border: 0; }
+html[data-look=hearth] .pairsearch:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 72%, transparent), 0 0 0 4px rgba(var(--hx-flame), .13); }
+html[data-look=hearth] .pairrow { border-radius: 14px; } html[data-look=hearth] .pairrow:hover, html[data-look=hearth] .pairrow.on { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+html[data-look=hearth] .toast { border-radius: 14px; color: var(--ink); background: var(--sur2); box-shadow: var(--hx-rim), inset 3px 0 0 var(--orange), 0 22px 44px -20px rgba(0, 0, 0, .85); }
+html[data-look=hearth] .toast.ok { background: var(--sur2); color: var(--ink); box-shadow: var(--hx-rim), inset 3px 0 0 var(--up), 0 22px 44px -20px rgba(0, 0, 0, .85); } html[data-look=hearth] .toast.bad { background: var(--sur2); color: var(--ink); box-shadow: var(--hx-rim), inset 3px 0 0 var(--down), 0 22px 44px -20px rgba(0, 0, 0, .85); }
+html[data-look=hearth] .mobile-sidebar .side-link { border-radius: 12px; } html[data-look=hearth] .mobile-sidebar .side-link.active { background: color-mix(in srgb, var(--orange) 12%, transparent); color: var(--ink); }
+html[data-look=hearth] .mobile-sidebar .side-launch { border-radius: 14px; }
+
+/* ---------- the foot of the page ---------- */
+html[data-look=hearth] .ember-footer { max-width: var(--hx-wrap); width: calc(100% - 64px); margin: 30px auto 0; padding: 26px 0 30px; border-top: 1px solid var(--line); background: none; }
+html[data-look=hearth] .ember-footer .ember-brand span { font: 660 20px/1 var(--disp); letter-spacing: -.045em; } html[data-look=hearth] .ember-footer .ember-brand i { display: none; }
+html[data-look=hearth] .ember-footer p, html[data-look=hearth] .footer-links a, html[data-look=hearth] .footer-network { font-size: 13px; color: var(--mut); } html[data-look=hearth] .footer-links a:hover { color: var(--ink); }
+html[data-look=hearth] .footer-risk { font-size: 12px; opacity: .8; }
+@media (max-width: 980px) { html[data-look=hearth] .ember-footer { width: calc(100% - 32px); } }
+@media (max-width: 760px) { html[data-look=hearth] .ember-footer { padding-bottom: calc(96px + var(--sab)); } }
+
+/* ---------- scrollbars: ash on soot ---------- */
+html[data-look=hearth] { scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent; }
+html[data-look=hearth] ::-webkit-scrollbar { width: 10px; height: 10px; } html[data-look=hearth] ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--ink) 22%, transparent) content-box; } html[data-look=hearth] ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--orange) 60%, transparent) content-box; }
+
+/* ===================================================================================================================
+   The way in: one screen, and a fire. Always night here, whatever theme the app is in: a fire needs the dark.
+   The fire is the only light on the page. --fire is how bright it is right now (lib/hearthFire.ts reports it), and the
+   headline, the way in and the floor take their light from it.
+   =================================================================================================================== */
+html[data-look=hearth] .hx-door { --fire: 1; --ash: #F5EFE6; --ash2: #D2C8BB; --ash3: #958A7E; --seam: rgba(245, 232, 214, .1);
+  position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); grid-template-rows: auto minmax(0, 1fr); column-gap: clamp(16px, 3vw, 56px);
+  height: 100dvh; min-height: 560px; padding: 0 clamp(20px, 5.4vw, 104px); overflow: hidden; color: var(--ash); background: #0A0807; }
+/* what the fire throws on the room: the floor in front of it, and the air above */
+html[data-look=hearth] .hx-door::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: calc(.55 + .45 * var(--fire)); will-change: opacity; /* its own layer: the flicker changes how strong it is, never what is painted */
+  background: radial-gradient(46% 20% at 73% 97%, rgba(231, 111, 81, .5), rgba(231, 111, 81, .12) 52%, transparent 76%), radial-gradient(70% 76% at 76% 64%, rgba(244, 162, 97, .13), transparent 70%), radial-gradient(120% 60% at 20% 120%, rgba(231, 111, 81, .1), transparent 70%); }
+html[data-look=hearth] .hx-door::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .045; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .88 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"); }
+html[data-look=hearth] .hx-door-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 22px; height: 84px; }
+html[data-look=hearth] .hx-door-top .hx-brand { color: var(--ash); font-size: 25px; margin-right: auto; }
+html[data-look=hearth] .hx-door-top nav { display: flex; gap: 4px; }
+html[data-look=hearth] .hx-door-top nav a { height: 38px; padding: 0 13px; display: inline-flex; align-items: center; border-radius: 10px; color: var(--ash3); font-weight: 560; font-size: 15px; }
+html[data-look=hearth] .hx-door-top nav a:hover { color: var(--ash); background: rgba(245, 232, 214, .06); }
+html[data-look=hearth] .hx-door .hx-lang button { color: var(--ash3); } html[data-look=hearth] .hx-door .hx-lang button[aria-pressed=true], html[data-look=hearth] .hx-door .hx-lang button:hover { color: var(--ash); } html[data-look=hearth] .hx-door .hx-lang i { color: var(--seam); }
+html[data-look=hearth] .hx-door-app { display: inline-flex; align-items: center; height: 42px; padding: 0 18px; border-radius: 13px; color: var(--ash); font-weight: 640; font-size: 14.5px; box-shadow: inset 0 0 0 1px rgba(245, 232, 214, .2); }
+html[data-look=hearth] .hx-door-app:hover { background: rgba(245, 232, 214, .07); box-shadow: inset 0 0 0 1px rgba(245, 232, 214, .36); }
+html[data-look=hearth] .hx-door-say { align-self: center; max-width: 700px; padding-bottom: clamp(20px, 7vh, 90px); animation: hx-door-in .9s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes hx-door-in { from { opacity: 0; transform: translateY(14px); } }
+/* the headline stands in the fire's light: ash where the light does not reach, flame at the feet of the letters, and it breathes with the fire */
+html[data-look=hearth] .hx-door-say h1 { margin: 0 0 clamp(16px, 2.6vh, 28px) -.04em; padding-bottom: .08em; font: 560 clamp(44px, min(6.2vw, 10.4vh), 104px)/.97 var(--disp); letter-spacing: -.055em; color: var(--ash);
+  background: linear-gradient(180deg, var(--ash) 0, var(--ash) 34%, #FFD9A6 68%, #F4A261 92%, #E76F51 104%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: brightness(calc(.86 + .15 * var(--fire))) drop-shadow(0 18px 34px rgba(231, 111, 81, calc(.16 * var(--fire)))); will-change: filter; }
+html[data-look=hearth] .hx-door-say p { margin: 0; max-width: 35em; color: var(--ash2); font-size: clamp(15.5px, 1.3vw, 19px); line-height: 1.55; }
+html[data-look=hearth] .hx-door-go { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: clamp(22px, 4vh, 40px); }
+/* the way in: the pale thing on the page, and the fire is on it */
+html[data-look=hearth] .hx-door-enter { display: inline-flex; align-items: center; height: 58px; padding: 0 30px; border-radius: 17px; color: #170E09; font: 640 18px/1 var(--font); background: linear-gradient(180deg, #FFFDF8, var(--ash) 55%, #E4D9CA);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(120, 70, 30, .28), 0 22px 46px -18px rgba(231, 111, 81, calc(.62 * var(--fire))), 0 0 0 1px rgba(244, 162, 97, calc(.16 * var(--fire))); transition: transform .2s cubic-bezier(.2, .7, .2, 1), box-shadow .25s, background .25s; }
+html[data-look=hearth] .hx-door-enter:hover, html[data-look=hearth] .hx-door-enter:focus-visible { transform: translateY(-2px); background: linear-gradient(180deg, #FFF6E6, #FFE0B4 55%, #F4B77E); box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(120, 50, 20, .3), 0 28px 60px -16px rgba(231, 111, 81, .95), 0 0 0 5px rgba(244, 162, 97, .16); outline: none; }
+html[data-look=hearth] .hx-door-enter:active { transform: translateY(1px); }
+html[data-look=hearth] .hx-door-make { display: inline-flex; align-items: center; height: 58px; padding: 0 26px; border-radius: 17px; color: var(--ash); font: 620 17px/1 var(--font); box-shadow: inset 0 0 0 1px rgba(245, 232, 214, .22); }
+html[data-look=hearth] .hx-door-make:hover { background: rgba(245, 232, 214, .07); box-shadow: inset 0 0 0 1px rgba(245, 232, 214, .4); }
+html[data-look=hearth] .hx-door-go small { margin-left: 6px; color: var(--ash3); font-size: 13px; } html[data-look=hearth] .hx-door-go kbd { margin-left: 3px; padding: 3px 7px; border-radius: 7px; font: 600 11.5px/1 var(--font); color: var(--ash2); box-shadow: inset 0 0 0 1px rgba(245, 232, 214, .22); }
+html[data-look=hearth] .hx-door-now { display: grid; gap: 4px; margin-top: clamp(22px, 4.4vh, 46px); padding-top: clamp(16px, 2.8vh, 26px); border-top: 1px solid var(--seam); max-width: 560px; }
+html[data-look=hearth] .hx-door-now b { min-height: 1em; font: 560 clamp(38px, min(4.5vw, 7.6vh), 70px)/1 var(--disp); letter-spacing: -.045em; font-variant-numeric: tabular-nums; color: var(--ash); }
+html[data-look=hearth] .hx-door-now span { min-height: 1.4em; color: var(--ash2); font-size: 15px; }
+html[data-look=hearth] .hx-door-now em { display: flex; align-items: center; gap: 9px; min-height: 1.5em; margin-top: 8px; font-style: normal; font-size: 13.5px; color: var(--ash3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-look=hearth] .hx-door-now em i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #F4A261; box-shadow: 0 0 9px #F4A261; }
+html[data-look=hearth] .hx-door-now em.hx-fresh { animation: hx-news 1.2s ease-out both; }
+@keyframes hx-news { from { opacity: 0; transform: translateY(6px); color: #FFD9A6; } }
+/* the fire */
+html[data-look=hearth] .hx-door-fire { position: relative; align-self: end; justify-self: center; width: min(100%, 76vh, 700px); height: min(86vh, 860px, calc(100dvh - 96px)); margin-bottom: 0; }
+html[data-look=hearth] .hx-fire-cv { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; }
+html[data-look=hearth] .hx-door.lit .hx-fire-cv { opacity: 1; }
+/* the light the fire throws around itself: painted once, and only its strength follows the fire */
+html[data-look=hearth] .hx-fire-glow { position: absolute; left: -24%; top: 2%; width: 148%; height: 104%; pointer-events: none; opacity: 0; transition: opacity .35s linear; will-change: opacity;
+  background: radial-gradient(27% 37% at 50% 64%, rgba(255, 158, 66, .46), rgba(244, 122, 60, .25) 40%, rgba(216, 72, 44, .09) 68%, rgba(216, 72, 44, .02) 82%, transparent 92%), radial-gradient(40% 13% at 50% 90%, rgba(255, 124, 48, .46), rgba(231, 111, 81, .15) 52%, transparent 82%); }
+html[data-look=hearth] .hx-door.lit .hx-fire-glow { opacity: calc(.3 + .46 * var(--fire)); }
+/* without WebGL: a painted fire, still */
+html[data-look=hearth] .hx-fire-still { position: absolute; left: 50%; bottom: 5%; width: 64%; height: 78%; transform: translateX(-50%); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 520'%3E%3Cdefs%3E%3ClinearGradient id='a' gradientUnits='userSpaceOnUse' x1='0' y1='456' x2='0' y2='24'%3E%3Cstop offset='0' stop-color='%23FFC24A'/%3E%3Cstop offset='.3' stop-color='%23FF7A1F'/%3E%3Cstop offset='.66' stop-color='%23D7352B' stop-opacity='.86'/%3E%3Cstop offset='1' stop-color='%238E1B22' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' gradientUnits='userSpaceOnUse' x1='0' y1='456' x2='0' y2='150'%3E%3Cstop offset='0' stop-color='%23FFF6DC'/%3E%3Cstop offset='.42' stop-color='%23FFD569'/%3E%3Cstop offset='1' stop-color='%23FF9A2E' stop-opacity='0'/%3E%3C/linearGradient%3E%3CradialGradient id='e' gradientUnits='userSpaceOnUse' cx='200' cy='448' r='176'%3E%3Cstop offset='0' stop-color='%23FFD27A'/%3E%3Cstop offset='.32' stop-color='%23FF6A1F'/%3E%3Cstop offset='.72' stop-color='%238A1D14'/%3E%3Cstop offset='1' stop-color='%23240C08'/%3E%3C/radialGradient%3E%3Cfilter id='b' x='-20%25' y='-10%25' width='140%25' height='120%25'%3E%3CfeGaussianBlur stdDeviation='6'/%3E%3C/filter%3E%3Cfilter id='d' x='-20%25' y='-10%25' width='140%25' height='120%25'%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3CclipPath id='m'%3E%3Cpath d='M40 470C60 440 120 430 200 430C280 430 340 440 360 470C350 496 280 506 200 506C120 506 50 496 40 470Z'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg filter='url(%23b)' fill='url(%23a)'%3E%3Cpath d='M62 300C66 330 82 348 88 380C94 410 92 432 86 456L34 456C24 426 26 396 38 372C48 350 60 332 62 300Z' opacity='.8'/%3E%3Cpath d='M352 282C350 316 366 338 372 372C378 404 376 430 370 456L318 456C308 426 310 398 320 372C330 346 350 322 352 282Z' opacity='.8'/%3E%3Cpath d='M118 190C122 236 150 262 160 312C170 364 164 412 150 456L66 456C48 404 50 352 68 308C84 268 112 240 118 190Z'/%3E%3Cpath d='M300 150C296 206 326 238 338 296C348 350 344 406 330 456L246 456C232 404 236 350 252 306C268 262 298 222 300 150Z'/%3E%3Cpath d='M210 24C206 92 258 132 280 212C300 288 290 372 264 456L138 456C108 370 106 288 128 222C148 162 204 118 210 24Z'/%3E%3C/g%3E%3Cpath filter='url(%23d)' fill='url(%23c)' d='M206 150C204 200 238 232 250 290C260 344 254 402 240 456L164 456C148 402 148 348 162 300C174 258 204 222 206 150Z'/%3E%3Cg clip-path='url(%23m)'%3E%3Crect x='30' y='424' width='340' height='90' fill='url(%23e)'/%3E%3Cg fill='%23170907' fill-opacity='.9'%3E%3Crect x='74' y='438' width='44' height='20' rx='7'/%3E%3Crect x='122' y='436' width='52' height='22' rx='7'/%3E%3Crect x='178' y='435' width='40' height='22' rx='7'/%3E%3Crect x='222' y='436' width='56' height='22' rx='7'/%3E%3Crect x='282' y='438' width='46' height='20' rx='7'/%3E%3Crect x='48' y='462' width='54' height='20' rx='7'/%3E%3Crect x='106' y='462' width='42' height='20' rx='7'/%3E%3Crect x='152' y='461' width='58' height='21' rx='7'/%3E%3Crect x='214' y='461' width='44' height='21' rx='7'/%3E%3Crect x='262' y='462' width='52' height='20' rx='7'/%3E%3Crect x='318' y='462' width='38' height='20' rx='7'/%3E%3Crect x='84' y='486' width='56' height='18' rx='7'/%3E%3Crect x='144' y='486' width='48' height='20' rx='7'/%3E%3Crect x='196' y='486' width='60' height='20' rx='7'/%3E%3Crect x='260' y='486' width='50' height='18' rx='7'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center bottom / contain no-repeat; filter: drop-shadow(0 0 46px rgba(255, 122, 40, .42)); }
+html[data-look=hearth] .hx-door.lit .hx-fire-still { display: none; }
+html[data-look=hearth] .hx-door-hint { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); color: var(--ash3); font-size: 12.5px; white-space: nowrap; transition: opacity .6s; }
+html[data-look=hearth] .hx-door-hint.gone { opacity: 0; }
+html[data-look=hearth] .hx-door-sparks { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+/* going in: the fire takes the page */
+html[data-look=hearth] .hx-door-flash { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .5s ease-in;
+  background: radial-gradient(120% 96% at 73% 78%, #FFF1C9 0%, #FFB52E 24%, #FF6A1F 50%, rgba(194, 36, 43, .6) 76%, rgba(10, 8, 7, 0) 100%); }
+html[data-look=hearth] .hx-door.leaving .hx-door-flash { opacity: 1; }
+html[data-look=hearth] .hx-door.leaving .hx-door-say, html[data-look=hearth] .hx-door.leaving .hx-door-top { opacity: 0; transition: opacity .3s ease; }
+@media (max-width: 900px) {
+  html[data-look=hearth] .hx-door { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); padding: 0 20px; }
+  html[data-look=hearth] .hx-door::before { background: radial-gradient(90% 16% at 50% 99%, rgba(231, 111, 81, .5), rgba(231, 111, 81, .12) 52%, transparent 76%), radial-gradient(110% 50% at 50% 84%, rgba(244, 162, 97, .14), transparent 70%); }
+  html[data-look=hearth] .hx-door-top { height: 64px; gap: 12px; } html[data-look=hearth] .hx-door-top nav { display: none; }
+  html[data-look=hearth] .hx-door-say { align-self: start; padding: 8px 0 0; }
+  html[data-look=hearth] .hx-door-say h1 { font-size: clamp(38px, 11.6vw, 60px); } html[data-look=hearth] .hx-door-say p { font-size: 15px; }
+  html[data-look=hearth] .hx-door-enter, html[data-look=hearth] .hx-door-make { height: 52px; padding: 0 22px; font-size: 16px; border-radius: 15px; } html[data-look=hearth] .hx-door-go small { display: none; }
+  html[data-look=hearth] .hx-door-now { margin-top: 20px; padding-top: 14px; } html[data-look=hearth] .hx-door-now b { font-size: clamp(34px, 10vw, 48px); } html[data-look=hearth] .hx-door-now em { white-space: normal; }
+  html[data-look=hearth] .hx-door-fire { width: min(100%, 420px); height: 100%; min-height: 170px; } html[data-look=hearth] .hx-door-hint { display: none; }
+}
+@media (max-height: 640px) and (min-width: 901px) { html[data-look=hearth] .hx-door-say p { display: none; } }
+@media (prefers-reduced-motion: reduce) { html[data-look=hearth] .hx-door-say, html[data-look=hearth] .hx-door-now em.hx-fresh { animation: none; } html[data-look=hearth] .hx-door-flash, html[data-look=hearth] .hx-door-enter, html[data-look=hearth] .hx-fire-cv, html[data-look=hearth] .hx-fire-glow { transition: none; } }
+
+/* ---------- the coin's own page ---------- */
+html[data-look=hearth] .tokhead h1 { font: 580 clamp(30px, 3vw, 44px)/1.05 var(--disp); letter-spacing: -.04em; }
+html[data-look=hearth] .workspace-main .tokhead { padding-bottom: 18px; } /* the coin's own line does not sit on whatever comes under its head */
+html[data-look=hearth] .workspace-main .kpis .kpi:first-child .v { background: linear-gradient(180deg, var(--ink) 30%, color-mix(in srgb, var(--ink) 50%, var(--orange)) 78%, var(--orange) 104%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+/* the bonding curve burns from the left; a coin that has graduated has a bar of gold */
+html[data-look=hearth] .curve .cbar { height: 8px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: visible; }
+html[data-look=hearth] .curve .cbar i { border-radius: 6px; background: var(--hx-fire); box-shadow: 0 0 14px rgba(var(--hx-flame), .75), 0 0 2px rgba(var(--hx-flame), 1); }
+html[data-look=hearth] .curve.done .cbar i { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, transparent), var(--gold) 55%, var(--hx-hot)); box-shadow: 0 0 12px rgba(233, 196, 106, .6); }
+html[data-look=hearth] .bar { background: color-mix(in srgb, var(--ink) 8%, transparent); } html[data-look=hearth] .bar i { background: var(--hx-fire); } html[data-look=hearth] .bar.done i { background: var(--gold); }
+html[data-look=hearth] .workspace-main .ticket .th2 { background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 3.5%, transparent), transparent); border-bottom: 1px solid var(--line); font: 600 16px/1.2 var(--disp); letter-spacing: -.02em; }
+html[data-look=hearth] .swap .field, html[data-look=hearth] .swap .inp { background: color-mix(in srgb, var(--ink) 3%, var(--panel-soft)); }
+html[data-look=hearth] .quick button, html[data-look=hearth] .quick .btn { border-radius: 10px; }
+@media (max-width: 760px) { html[data-look=hearth] .sticky-cta { bottom: calc(82px + var(--sab)); background: linear-gradient(180deg, transparent, var(--bg) 46%); } }

@@ -2,6 +2,7 @@
 // and the pre-launch preview, so every surface agrees. Anchored to the ON-CHAIN creator, never to client-supplied data.
 import { PublicKey } from '@solana/web3.js';
 import { PROGRAM_ADDRESSES, POOL_AUTHORITIES, DBC_PROGRAM, DAMM_V2_PROGRAM } from './authorities.mjs';
+import { DLMM_PRO_PROGRAM } from './authorities.mjs'; /* 🟣 */
 import { platformKeypair, platformPubkey, FEATURED_MINTS } from './dbc.mjs';
 import { parseSocial, isSocialRecipient } from './xid.mjs';
 import { allowedModes, WHITELABEL_MODES, dividendSplit } from './whitelabel.mjs'; /* ⚙️ ui.327: SOLANA_MODES_ALLOWED narrows the economics' module list · 🅧 ui.329: the opt-in modules and the Dividend split */
@@ -71,7 +72,7 @@ export const MAX_SPLIT_WALLETS = 5;
 const PROGRAMS = [...PROGRAM_ADDRESSES];
 
 /** Addresses that may never receive a creator-side payout: platform wallet, programs/authorities (derived from the SDKs, ui.70). */
-export const PROGRAM_AUTHORITIES = [...POOL_AUTHORITIES, DBC_PROGRAM, DAMM_V2_PROGRAM];
+export const PROGRAM_AUTHORITIES = [...POOL_AUTHORITIES, DBC_PROGRAM, DAMM_V2_PROGRAM, DLMM_PRO_PROGRAM];
 export function forbiddenRecipients() {
   const set = new Set([...PROGRAMS, ...PROGRAM_AUTHORITIES]);
   try { set.add(platformPubkey().toBase58()); } catch {}

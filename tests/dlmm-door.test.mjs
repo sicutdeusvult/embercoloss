@@ -1,0 +1,99 @@
+// 🟣 DLMM Pro at the door: `npm run test:dlmm` (after `npm run pro:fixture` and `npm run block0:fixture`; without them every test here
+// skips itself and says why). The engine's own tests (tests/dlmm-launch.test.mjs) call the engine; these go through the two functions the
+// studio, the agents and the sides call (dbc.mjs prepareLaunch and submitLaunch), then the routes' own quote and swap functions, then the
+// keeper's round, whole and unstubbed, against a local bank that executes Meteora's dlmm-pro binary and answers as the RPC node. What is
+// asserted: a launch sent with no engine named is a DLMM Pro launch; the record, the pool state, the quote, the swap and the keeper's round
+// read and pay as they did on a curve; and what a DLMM Pro launch cannot carry is refused in words before anything is built.
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { Transaction, VersionedTransaction } from '@solana/web3.js';
+import { startSvm } from './helpers/pro-svm.mjs';
+import { worldMissing, serve, METAPLEX, SOL, SUPPLY, Keypair, PublicKey } from './helpers/dlmm-world.mjs';
+
+const missing = worldMissing(); const skip = missing ? `LiteSVM world not available: ${missing}` : false;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-dlmm-door-')); process.on('exit', () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
+let B = null, node = null, D = null, X = null, K = null; const platform = Keypair.generate(), creator = Keypair.generate(), alice = Keypair.generate(), bob = Keypair.generate(), vault = Keypair.generate(), launchSigner = Keypair.generate() /* a dedicated launch signer, as the live server has one (SOLANA_LAUNCH_SIGNER_KEYPAIR) */;
+if (!missing) {
+  B = startSvm(); B.svm.addProgramFromFile({ toBytes: () => new PublicKey(METAPLEX).toBytes() }, path.resolve(process.env.EMBER_BLOCK0_FIXTURES || path.join(process.cwd(), '.cache', 'block0-svm', 'fixtures'), 'metaplex.so'));
+  node = await serve(B); for (const w of [platform, creator, alice, bob]) B.fund(w.publicKey, 2000);
+  // the server's own settings, pointed at the bank: its RPC node, its platform wallet, its files, and the pair's reference price (no price feed is reachable from a test)
+  fs.writeFileSync(path.join(dir, 'quotes.json'), JSON.stringify({ chain: 'solana', quotes: [{ mint: SOL, ticker: 'SOL', name: 'Solana', decimals: 9, usdPrice: 150, enabled: true, engine: 'dbc', tokenProgram: 'spl' }, { mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', ticker: 'JUP', name: 'Jupiter', decimals: 6, usdPrice: 0.5, enabled: true, engine: 'dbc', tokenProgram: 'spl' }] }));
+  Object.assign(process.env, { SOLANA_RPC_URL: node.url, SOLANA_PLATFORM_KEYPAIR: JSON.stringify([...platform.secretKey]), SOLANA_LAUNCH_SIGNER_KEYPAIR: JSON.stringify([...launchSigner.secretKey]), SOLANA_LAUNCHES_FILE: path.join(dir, 'solana-launches.json'), SOLANA_QUOTES_FILE: path.join(dir, 'quotes.json'), SOLANA_BLOCK0_SCAN: '0', SOLANA_MIGRATION_FEE_VAULT: vault.publicKey.toBase58(), SOLANA_DLMM_OPEN_SLOTS: '40', SOLANA_DLMM_WATCH_SECONDS: '0', EMBER_NO_ENV_FILE: '1' });
+  for (const k of ['SOLANA_LAUNCH_ENGINE', 'SOLANA_BLOCK0', 'SOLANA_RPC_URLS', 'SOLANA_RPC_WS_URL', 'SOLANA_MODES_ALLOWED', 'SOLANA_FEE_BPS', 'SOLANA_LP_LOCK_DAYS', 'SOLANA_READ_ONLY', 'SOLANA_LOCKED_CREATOR_PCT', 'EMBER_DLMM_PRO']) delete process.env[k];
+  const real = globalThis.fetch; globalThis.fetch = async (u, init) => { if (String(u?.url || u).startsWith(node.url)) return real(u, init); throw new Error('offline (test)'); }; /* nothing but the bank is reachable: prices come from the registry */
+  D = await import('../solana/dbc.mjs'); X = await import('../solana/dlmm-chain.mjs'); K = await import('../solana/keeper.mjs');
+}
+test.after(async () => { await node?.close(); });
+const warpTo = s => { if (BigInt(s) > B.svm.getClock().slot) { B.svm.warpToSlot(BigInt(s)); B.svm.expireBlockhash(); } };
+const base = (o = {}) => ({ creatorWallet: creator.publicKey.toBase58(), name: 'Door Coin', symbol: 'DOOR', uri: 'https://ember.example/api/meta/door.json', quoteMint: SOL, feeBps: 200, graduateUsd: 35_000, mode: 'keep', ...o });
+const signSend = async (b64, who, versioned) => { if (versioned) { const v = VersionedTransaction.deserialize(Buffer.from(b64, 'base64')); v.sign([who]); return D.submitVersioned(Buffer.from(v.serialize()).toString('base64')); } const tx = Transaction.from(Buffer.from(b64, 'base64')); tx.partialSign(who); return D.submitSigned(tx.serialize().toString('base64')); };
+let spent = 0n; /* every lamport the buyers of this file put into a swap: what was really traded */
+const buy = async (l, who, lamports) => { const p = await D.prepareSwap({ owner: who.publicKey.toBase58(), pool: l.pool, amountIn: String(lamports), swapBaseForQuote: false, slippageBps: 300, config: l.config }); await signSend(p.transaction, who, p.versioned); spent += BigInt(lamports); return p; };
+
+test('🟣 the door: what a DLMM Pro launch cannot carry is refused in words, before anything is built or signed', { skip }, async () => {
+  const no = (o, re) => assert.rejects(D.prepareLaunch(base(o)), re);
+  await no({ addons: { gravity: { peakBps: 1000, multiple: 10, days: 7 } } }, /Gravity Fee is not available on a DLMM Pro launch/);
+  await no({ addons: { compoundingBps: 5000 } }, /Self-deepening liquidity is not available on a DLMM Pro launch/);
+  await no({ mode: 'deep' }, /Deep Pool is built on the DAMM v2 pool/);
+  await no({ mode: 'lp' }, /LP rewards is built on the DAMM v2 pool/);
+  await no({ quoteMint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN' }, /JUP cannot carry a launch yet: Meteora has not whitelisted this token/);
+  await no({ name: 'a name that is far too long for a token record to hold' }, /at most 32 bytes/);
+  process.env.SOLANA_LP_LOCK_DAYS = '30'; try { await no({}, /locked for good/); } finally { delete process.env.SOLANA_LP_LOCK_DAYS; }
+  assert.equal(D.listLaunches().length, 0, 'nothing was recorded');
+  /* the heaviest launch the studio can send still fits ONE legacy transaction with a dedicated launch signer on it: a toll coin (Token-2022 with its own metadata), a reserved supply in escrow,
+     the longest name and symbol, and the longest metadata address this server hands out (https://<site>/api/metadata/<64 hex>, about 100 bytes; ipfs://<cid> is shorter) */
+  const heavy = await D.prepareLaunch(base({ name: 'N'.repeat(32), symbol: 'S'.repeat(10), uri: `https://embercurve.fun/api/metadata/${'a'.repeat(64)}`, mode: 'tollgate', addons: { toll: { bps: 300 }, airdropPct: 10, finisherPct: 5, shield: { peakBps: 9000, minutes: 20 }, volatilityFee: true } }));
+  assert.equal(heavy.versioned, false); const size = Buffer.from(heavy.transaction, 'base64').length; assert.ok(size <= 1232, `${size} bytes`); assert.ok(Transaction.from(Buffer.from(heavy.transaction, 'base64')).signatures.some(s => s.publicKey.equals(launchSigner.publicKey) && s.signature), 'signed by the launch signer');
+  await assert.rejects(D.prepareLaunch(base({ name: 'N'.repeat(32), symbol: 'S'.repeat(10), uri: `https://example.com/${'u'.repeat(180)}`, mode: 'tollgate', addons: { toll: { bps: 300 }, airdropPct: 10 } })), /launch transaction too large \(\d+ bytes of 1232\): the metadata address is 200 bytes long/, 'an address near the 200-byte limit on such a coin is refused in words (no lookup table in this test)');
+});
+
+test('🟣 the door: a launch sent with no engine named is a DLMM Pro launch. One signature of the creator\'s; the platform opens the pool; the record, the pool state, the quote, the swap and the keeper\'s round read and pay as they did on a curve', { skip, timeout: 600_000 }, async () => {
+  const prep = await D.prepareLaunch(base({ addons: { finisherPct: 2 } }));
+  assert.equal(prep.engine, 'dlmm'); assert.equal(prep.config, ''); assert.equal(prep.versioned, false); assert.ok(Buffer.from(prep.transaction, 'base64').length <= 1232); assert.deepEqual(prep.block0, { feeBps: 9000 }, 'every launch is a Block 0 launch, as before');
+  assert.ok(prep.launchCost.sol > 0.06 && prep.launchCost.sol < 0.08, `the launch cost is said before the signature (${prep.launchCost.sol} SOL)`); assert.equal(prep.opening.slots, 40); assert.ok(prep.raise.quote > 55 && prep.raise.quote < 62);
+  const tx = Transaction.from(Buffer.from(prep.transaction, 'base64')); assert.ok(tx.instructions.some(ix => ix.programId.toBase58() === 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr' && ix.data.toString() === 'ember-launchpad:DOOR'), 'the launch signer\'s memo is in it, for the indexers'); assert.deepEqual(tx.signatures.map(s => s.publicKey.toBase58()).sort(), [creator.publicKey.toBase58(), prep.mint, launchSigner.publicKey.toBase58()].sort(), 'three signatures: the creator\'s, the new mint\'s and the launch signer\'s'); assert.ok(tx.signatures.find(s => s.publicKey.equals(launchSigner.publicKey)).signature, 'and the launch signer has already signed'); tx.partialSign(creator);
+  const sub = await D.submitLaunch({ launchId: prep.launchId, signedTransaction: tx.serialize().toString('base64') }); assert.equal(sub.engine, 'dlmm'); assert.equal(sub.opening.stage, 'live'); assert.ok(sub.opening.opensAt > 0);
+  const l = D.listLaunches().find(x => x.pool === prep.pool); assert.equal(l.engine, 'dlmm'); assert.equal(l.config, '');
+  { /* the launchpad's mark: the launch signer signs BOTH transactions of a launch, the one that makes the coin (the creator's) and the one that makes the pool (the platform's), with the same memo */
+    const said = sig => (B.history.get(sig)?.logs || []).filter(s => /Signed by|Memo \(len/.test(s)).map(s => s.replace('Program log: ', '')); const mark = [`Signed by ${launchSigner.publicKey.toBase58()}`, 'Memo (len 20): "ember-launchpad:DOOR"'];
+    assert.deepEqual(said(l.signature), mark, 'the coin\'s creation says who launched it'); assert.ok(l.dlmm.poolSig && l.dlmm.poolSig !== l.signature); assert.deepEqual(said(l.dlmm.poolSig), mark, 'and so does the pool\'s creation');
+    assert.equal(l.dlmm.launchSigner, launchSigner.publicKey.toBase58()); const cfg = D.configsForIndexers(); assert.equal(cfg.dlmm.launchSigner, launchSigner.publicKey.toBase58()); assert.equal(cfg.launchSigner, cfg.dlmm.launchSigner, 'the same signer the curve launches carry'); assert.equal(cfg.dlmm.signerOn.length, 2); assert.equal(cfg.dlmm.poolPayer, platform.publicKey.toBase58());
+    assert.equal(B.lamports(launchSigner.publicKey), 0, 'it never pays and never holds anything'); }
+ assert.equal(l.dlmm.stage, 'live'); assert.equal(l.mode, 'keep'); assert.equal(l.finisherPct, 2); assert.equal(l.dammFeeBps, 200, 'the fee after graduation is the pool\'s own: the same tax'); assert.ok(l.dlmm.escrow);
+  assert.equal(D.dlmmRowOf(l.pool), l); assert.equal(D.dlmmPairOf(SOL, l.mint).sell, false); assert.equal(D.dlmmPairOf(l.mint, SOL).sell, true); assert.equal(D.dlmmPairOf(l.mint, 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'), null);
+  const row = D.marketRowStatic(l); assert.equal(row.engine, 'dlmm'); assert.equal(row.dlmm.stage, 'live'); assert.equal(row.pool, l.pool);
+  let st = await D.poolState(l.pool, l.config); assert.equal(st.engine, 'dlmm'); assert.equal(st.isMigrated, false); assert.equal(st.creator, creator.publicKey.toBase58()); assert.equal(st.quoteMint, SOL);
+  await assert.rejects(D.quoteSwap({ pool: l.pool, amountIn: '100000000', swapBaseForQuote: false }), /trading on DOOR opens/); warpTo(Number(l.dlmm.openPoint) + 1);
+  const first = await buy(l, alice, 1_000_000_000n); assert.deepEqual(first.quote.fee, { trading: '16000000', protocol: '3200000', referral: '800000' }, '2%: 80% to the liquidity, 16% to Meteora, 4% back to the trader'); assert.equal(first.cashback.raw, '800000'); assert.equal(first.versioned, false);
+  const ref = await D.prepareSwap({ owner: bob.publicKey.toBase58(), pool: l.pool, amountIn: '1000000000', swapBaseForQuote: false, slippageBps: 300, config: l.config, referral: alice.publicKey.toBase58() }); assert.equal(ref.referral, alice.publicKey.toBase58(), 'a referrer is paid by the program itself, as on a curve'); assert.equal(ref.cashback, null); const before = B.lamports(alice.publicKey) + Number(B.tokenOf(X.ataOf(SOL, alice.publicKey))?.amount ?? 0n); await signSend(ref.transaction, bob, ref.versioned); spent += 1_000_000_000n; assert.equal(Number(B.tokenOf(X.ataOf(SOL, alice.publicKey)).amount), 800_000, 'the referral share reached the referrer\'s account'); assert.ok(before > 0);
+  { const W = await import('../solana/council.mjs'); const circulating = await W.circulatingOf(l); const held = Number(B.tokenOf(X.ataOf(l.mint, alice.publicKey)).amount + B.tokenOf(X.ataOf(l.mint, bob.publicKey)).amount) / 1e6; /* a vote's quorum is counted against the coins in wallets: not the pool's, not the escrow's */
+    assert.ok(held > 10_000_000 && Math.abs(circulating - Math.max(50_000_000, held)) < 1, `the Council counts the ${Math.round(held)} coins the buyers hold, not the supply (${Math.round(circulating)})`); }
+  st = await D.poolState(l.pool, l.config); const threshold = Number(st.migrationThreshold); let n = 0; while (!(await D.poolState(l.pool, l.config)).isMigrated && n < 12) { await buy(l, n % 2 ? alice : bob, BigInt(Math.ceil(threshold / 0.98 / 5)) + BigInt(n)); n++; } const completer = (n - 1) % 2 ? alice : bob;
+  st = await D.poolState(l.pool, l.config); assert.equal(st.isMigrated, true); assert.ok(Number(st.quoteReserve) >= threshold);
+  const jq = await D.jupiterQuote({ inputMint: SOL, outputMint: l.mint, amountIn: '500000000' }); assert.deepEqual(jq.route, ['Meteora DLMM Pro'], 'the coin\'s own pair is quoted by its pool, graduated or not: never by a router');
+  const entry = await D.prepareEntrySwap({ owner: platform.publicKey.toBase58(), inputMint: SOL, outputMint: l.mint, amountIn: '500000000', slippageBps: 300 }); assert.equal(entry.versioned, true); assert.deepEqual(entry.route, ['Meteora DLMM Pro']); assert.equal(entry.outAmount, jq.amountOut);
+  await D.indexPool(l); assert.equal(D.poolTrades(l.pool).trades.length, n + 2, 'every swap is in the trade store');
+  const kr = await K.runPool(l, { log: () => {} }); assert.equal(kr.action, 'paid', JSON.stringify(kr, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).slice(0, 300)); const claimed = BigInt(kr.claimed), routed = BigInt(kr.routed);
+  assert.ok(claimed > 1_000_000_000n, 'the round claimed the fees of the curve and of the locked liquidity'); assert.equal(routed, claimed * 4000n / 10_000n, 'Keep it: the creator\'s side is 40% of the claim (32% of the tax), as on a curve'); assert.equal(kr.results[0].wallet, creator.publicKey.toBase58());
+  const after = D.listLaunches().find(x => x.pool === prep.pool); assert.ok(after.graduatedAt > 0); assert.equal(after.migrationFeeDone, 'paid in the graduation transaction'); assert.equal(after.migrationFeeForwarded.vault, vault.publicKey.toBase58()); assert.equal(after.dlmm.grad.done, true);
+  assert.equal(B.tokenOf(X.ataOf(SOL, vault.publicKey)).amount, BigInt(after.dlmm.grad.feeRaw), 'the 10% migration fee is in SOLANA_MIGRATION_FEE_VAULT'); assert.equal(BigInt(after.dlmm.grad.feeRaw), BigInt(after.dlmm.grad.raisedRaw) / 10n);
+  assert.equal(after.dlmm.grad.completedBy.wallet, completer.publicKey.toBase58()); assert.equal(after.finisher?.wallet, completer.publicKey.toBase58(), 'the Finisher\'s bag went to the wallet whose buy reached the target'); assert.equal(B.tokenOf(X.ataOf(l.mint, completer.publicKey)).amount >= SUPPLY / 50n, true);
+  const fees = await D.dbcPoolFees(after); assert.equal(fees.engine, 'dlmm'); assert.equal(fees.graduated, true); assert.equal(fees.taxBps, 200); assert.ok(fees.claimedByPlatform > 1);
+  assert.equal(D.configsForIndexers().dlmm.pools, 1); assert.equal(D.configsForIndexers().dlmm.poolPayer, platform.publicKey.toBase58()); assert.equal(D.migrationFeeCandidates().length, 0, 'the curve program\'s migration-fee pass has nothing to do with it');
+  const again = await K.runPool(after, { log: () => {} }); assert.equal(again.claimed, '0'); assert.equal(again.action, 'nothing');
+  { /* the coin's all-time figures. A DLMM Pro pool keeps no lifetime counters, so they come from the ledger: what the keeper claimed is the liquidity's 80% of every fee, and the row
+       reads the fee the pool charged and the volume that paid it, as a curve's own counters did. Against what this test really traded, at the registry's $150: */
+    const S = await import('@meteora-ag/dlmm-pro-sdk'); assert.equal(D.DLMM_LIQUIDITY_FEE_SHARE, 1 - S.MM_LAUNCH_POOL_PROTOCOL_FEE_BPS / S.MAX_BASIS_POINT, 'the share is the program\'s own split');
+    const row = (await D.refreshMarkets()).find(r => r.pool === prep.pool); const real = Number(spent) / 1e9 * 150; assert.ok(real > 8_000, `the buyers traded $${Math.round(real)}`);
+    assert.ok(Math.abs(row.allTime.volumeUsd - real) < real * 1e-6, `all-time volume $${row.allTime.volumeUsd.toFixed(2)} is what was traded ($${real.toFixed(2)}), not four fifths of it`);
+    assert.ok(Math.abs(row.allTime.feesUsd - real * 0.02) < real * 1e-6, `all-time fees $${row.allTime.feesUsd.toFixed(4)} are the 2% the pool charged ($${(real * 0.02).toFixed(4)})`);
+    assert.ok(Math.abs(row.allTime.feesUsd * D.DLMM_LIQUIDITY_FEE_SHARE - Number(claimed) / 1e9 * 150) < 1e-6 * real, 'and four fifths of those fees is what the keeper claimed and routed');
+    const A = await import('../solana/actions.mjs'); const act = A.buyAction(row, { base: 'https://e.example' }); assert.equal(row.graduated, true); /* a Blink of a coin that graduated inside its pool keeps selling: the same pool builds the same swap */
+    assert.ok(!act.disabled && act.links.actions.length === 4 && /trading in its own Meteora DLMM Pro pool/.test(act.description), 'a graduated DLMM coin\'s Action still offers its buys'); assert.ok(A.buyAction({ ...row, engine: 'dbc' }, { base: 'https://e.example' }).disabled, 'a graduated curve coin\'s Action ends, as before'); }
+  { const all = D.listLaunches(); const row = all.find(x => x.pool === prep.pool); row.creatorWallet = bob.publicKey.toBase58(); D.saveLaunches(all); /* what a passed Council CTO, or an admin's, writes (council.mjs applyPassed) */
+    await buy(row, alice, 3_000_000_000n); const logs = []; const paid = await K.runPool(D.listLaunches().find(x => x.pool === prep.pool), { kick: true, floor: 0.01, log: s => logs.push(s) }); /* a kick: paid now, whatever the module's slot */
+    assert.equal(paid.action, 'paid', JSON.stringify(paid, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).slice(0, 300)); assert.equal(paid.results[0].wallet, bob.publicKey.toBase58(), 'after a CTO the creator\'s side goes to the new creator: on a DLMM coin the record is all there is to move'); assert.ok(!logs.some(s => /on-chain creator/.test(s)), 'and the keeper sees no other creator to pay');
+    assert.equal(D.listLaunches().find(x => x.pool === prep.pool).dlmm.creator, creator.publicKey.toBase58(), 'the launch still says who signed it'); }
+  { const PR = await import('../solana/pro-route.mjs'); const mk = await PR.marketPrice(after, { fresh: true }); const now = await D.poolState(after.pool, after.config); /* what a DLMM Pro book module prices its rungs from */
+    assert.equal(mk.source, 'dlmm'); assert.ok(mk.solPerCoin > 0 && Math.abs(mk.solPerCoin - PR.curvePriceInQuote(now.sqrtPrice, 9)) < mk.solPerCoin * 1e-9, `a graduated DLMM coin is priced from its own pool, which is its only market (${mk.solPerCoin} SOL)`); }
+  { const RS = await import('../solana/reserve.mjs'); RS._resetCirculatingCacheForTest(); const c = await RS.circulatingRaw(after); assert.equal(c.inCurveRaw, B.tokenOf(new PublicKey(after.dlmm.reserveX)).amount, 'the redeemable supply leaves out what sits in the pool'); assert.equal(c.inDammRaw, 0n); assert.ok(c.circulatingRaw > 0n && c.circulatingRaw < SUPPLY); }
+});

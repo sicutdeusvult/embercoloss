@@ -1,5 +1,5 @@
-// 🦎 Coingecko API client (Parity, the Discount Window, the PayBox parity tools). One place that talks to Coingecko, so one place that
-// holds the key, the rate budget and the cache.
+// 🦎 Coingecko API client (Parity, the Discount Window, the PayBox parity tools; Lens and Watch for the Seeker app). One place that talks
+// to Coingecko, so one place that holds the key, the rate budget and the cache.
 //
 //   COINGECKO_API_KEY     the key. Never logged, never in an error, never sent anywhere but Coingecko's own host
 //   COINGECKO_API_PLAN    "pro" (any paid plan, the hackathon's Analyst key included: pro-api.coingecko.com, x-cg-pro-api-key) or
@@ -49,12 +49,12 @@ async function takeToken(rpm, maxWaitMs) {
   const wait = Math.ceil((1 - bucket.tokens) / perMs); if (wait > maxWaitMs) throw new CgError(`Coingecko budget: ${rpm} requests a minute are spent, the next one is ${Math.ceil(wait / 1000)} s away`, { status: 429, code: 'LOCAL_BUDGET', retryable: true });
   bucket.tokens -= 1; await _deps.sleep(wait); return wait;
 }
-const cache = new Map(); const inflight = new Map(); const CACHE_MAX = 4000;
+const cache = new Map(); const inflight = new Map(); const CACHE_MAX = 4000; const notCovered = new Map(); /* pools Coingecko keeps no liquidity events for (poolLiquidityEvents) */
 const meter = { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 };
 const family = path => path.startsWith('/onchain/') ? (path.includes('/ohlcv/') ? 'onchain ohlcv' : path.includes('/trades') ? 'onchain trades' : path.includes('/pools') ? 'onchain pools' : path.includes('/wallets/') ? 'onchain wallets' : 'onchain tokens') : path.startsWith('/rwas') ? 'rwa' : path === '/key' ? 'key' : path.split('/')[1] || 'other';
 export function cgUsage() { return { ...meter, byFamily: { ...meter.byFamily }, cached: cache.size, budget: { rpm: bucket.rpm || cgConfig().rpm, available: bucket.tokens === null ? null : Math.floor(bucket.tokens) } }; }
 /** Forget everything (tests, and the operator's refresh). */
-export function cgReset() { cache.clear(); inflight.clear(); bucket.tokens = null; Object.assign(meter, { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 }); }
+export function cgReset() { cache.clear(); inflight.clear(); notCovered.clear(); bucket.tokens = null; Object.assign(meter, { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 }); }
 
 /** Words a visitor may read: never the key, whatever the upstream echoed back. Pure. */
 export function scrub(text, key = cgConfig().key) { let s = String(text ?? ''); if (key) s = s.split(key).join('[key]'); return s.replace(/x_cg_(pro|demo)_api_key=[^&\s"']+/gi, 'x_cg_$1_api_key=[key]').replace(/CG-[A-Za-z0-9]{16,}/g, '[key]').slice(0, 300); }
@@ -118,6 +118,9 @@ const unix = v => { if (v === null || v === undefined || v === '') return null; 
 export const addressOfId = id => { const s = String(id || ''); const i = s.indexOf('_'); return i >= 0 ? s.slice(i + 1) : s; };
 const windows = (o, keys = ['m5', 'm15', 'm30', 'h1', 'h6', 'h24']) => Object.fromEntries(keys.map(k => [k, num(o?.[k])]));
 const txWindows = o => Object.fromEntries(['m5', 'm15', 'm30', 'h1', 'h6', 'h24'].map(k => [k, o?.[k] ? { buys: num(o[k].buys), sells: num(o[k].sells), buyers: num(o[k].buyers), sellers: num(o[k].sellers) } : null]));
+const maybeWindows = o => (o && typeof o === 'object' ? windows(o) : null);
+/** A launchpad curve's line on a token or a pool ("launchpad_details"): how full the curve is, whether it graduated and into which pool. Null when Coingecko sent none. Pure. */
+export const launchpadOf = d => (d && typeof d === 'object' ? { graduationPct: num(d.graduation_percentage), completed: d.completed === true, completedAt: unix(d.completed_at), migratedPool: String(d.migrated_destination_pool_address || '') } : null);
 const TX_SPANS = [['m5', 300], ['m15', 900], ['m30', 1800], ['h1', 3600], ['h6', 21_600], ['h24', 86_400]];
 /**
  * How recently a pool traded, read from its trade counts by window. Only the token endpoints send a pool's `last_trade_timestamp`;
@@ -150,8 +153,16 @@ export function poolRow(p, forMint = '') {
     otherBalance: num(isBase ? a.quote_token_balance : a.base_token_balance), otherLiquidityUsd: num(isBase ? a.quote_token_liquidity_usd : a.base_token_liquidity_usd),
     feePct: num(a.pool_fee_percentage), lockedPct: num(a.locked_liquidity_percentage),
     volumeUsd: windows(a.volume_usd), tx, priceChangePct: windows(a.price_change_percentage),
+    /* the volume breakdown (asked for with include_volume_breakdown): dollars of THE TOKEN bought and sold by window. Coingecko counts both from the pool's base token, so a token
+       that is the pool's quote reads them the other way round (a buy of the base is a sale of the quote). Null when the endpoint did not send it */
+    buyUsd: maybeWindows(isBase ? a.buy_volume_usd : a.sell_volume_usd), sellUsd: maybeWindows(isBase ? a.sell_volume_usd : a.buy_volume_usd), launchpad: launchpadOf(a.launchpad_details),
     createdAt: unix(a.pool_created_at), lastTradeAt: unix(a.last_trade_timestamp), ...recencyOf(tx),
   };
+}
+/** A pool's trade counts by window as THE TOKEN's buys and sells: the counts come from the base token's side, so they are swapped for a token that is the quote. Pure. */
+export function txForToken(row) {
+  if (row?.side !== 'quote') return row?.tx || {};
+  return Object.fromEntries(Object.entries(row.tx || {}).map(([k, w]) => [k, w ? { buys: w.sells, sells: w.buys, buyers: w.sellers, sellers: w.buyers } : null]));
 }
 /** One token, flat. Pure. */
 export function tokenRow(t) {
@@ -173,12 +184,12 @@ export function tokenRow(t) {
  * GET /onchain/networks/{network}/tokens/multi/{addresses}?include=top_pools&include_composition=true
  * Answers { tokens: Map<mint, token & { pools: poolRow[] }>, at, stale }. A mint Coingecko does not know is simply absent (their rule).
  */
-export async function tokensMulti(mints, { network = NETWORK, ttlMs = 45_000, staleMs = 600_000 } = {}) {
+export async function tokensMulti(mints, { network = NETWORK, ttlMs = 45_000, staleMs = 600_000, ...rest } = {}) {
   const cfg = cgConfig(); const list = [...new Set((mints || []).map(String).filter(Boolean))]; const out = new Map(); let at = Infinity, stale = false; const errors = [];
   const chunks = []; for (let i = 0; i < list.length; i += cfg.multiMax) chunks.push(list.slice(i, i + cfg.multiMax));
   await Promise.all(chunks.map(async chunk => {
     try {
-      const r = await cgGet(`/onchain/networks/${network}/tokens/multi/${chunk.join(',')}`, { include: 'top_pools', include_composition: 'true' }, { ttlMs, staleMs });
+      const r = await cgGet(`/onchain/networks/${network}/tokens/multi/${chunk.join(',')}`, { include: 'top_pools', include_composition: 'true' }, { ttlMs, staleMs, ...rest });
       const pools = new Map(); for (const inc of r.body?.included || []) if (inc?.type === 'pool') pools.set(String(inc.id), inc);
       for (const t of r.body?.data || []) { const row = tokenRow(t); row.pools = row.topPoolIds.map(id => pools.get(id)).filter(Boolean).map(p => poolRow(p, row.mint)); row.at = Math.floor(r.at / 1000); row.stale = Boolean(r.stale); out.set(row.mint, row); }
       at = Math.min(at, r.at); stale ||= Boolean(r.stale);
@@ -188,8 +199,8 @@ export async function tokensMulti(mints, { network = NETWORK, ttlMs = 45_000, st
   return { tokens: out, at: Number.isFinite(at) ? Math.floor(at / 1000) : Math.floor(_deps.now() / 1000), stale, errors: errors.map(e => e.message) };
 }
 /** The pools a token trades in, the busiest twenty (Coingecko's own order: liquidity and 24-hour volume). GET /onchain/networks/{network}/tokens/{address}/pools */
-export async function tokenPools(mint, { network = NETWORK, page = 1, ttlMs = 45_000, staleMs = 600_000 } = {}) {
-  const r = await cgGet(`/onchain/networks/${network}/tokens/${mint}/pools`, { include: 'dex', page, sort: 'h24_volume_usd_liquidity_desc' }, { ttlMs, staleMs });
+export async function tokenPools(mint, { network = NETWORK, page = 1, ttlMs = 45_000, staleMs = 600_000, ...rest } = {}) {
+  const r = await cgGet(`/onchain/networks/${network}/tokens/${mint}/pools`, { include: 'dex', page, sort: 'h24_volume_usd_liquidity_desc' }, { ttlMs, staleMs, ...rest });
   const dexNames = new Map(); for (const inc of r.body?.included || []) if (inc?.type === 'dex') dexNames.set(String(inc.id), String(inc.attributes?.name || inc.id));
   return { pools: (r.body?.data || []).map(p => { const row = poolRow(p, mint); row.dexName = dexNames.get(row.dex) || row.dex; return row; }), at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
 }
@@ -239,13 +250,119 @@ export function tradeRow(t, mint) {
   const a = t?.attributes; if (!a) return null; const from = String(a.from_token_address || ''), to = String(a.to_token_address || '');
   const side = to === mint ? 'buy' : from === mint ? 'sell' : String(a.kind || '');
   const tokens = side === 'buy' ? num(a.to_token_amount) : side === 'sell' ? num(a.from_token_amount) : null; const priceUsd = side === 'buy' ? num(a.price_to_in_usd) : side === 'sell' ? num(a.price_from_in_usd) : null;
-  return { tx: String(a.tx_hash || ''), at: unix(a.block_timestamp), side, tokens, priceUsd, usd: num(a.volume_in_usd), wallet: String(a.tx_from_address || ''), pool: String(a.pool_address || ''), dex: String(a.pool_dex || ''), fromMint: from, toMint: to, fromAmount: num(a.from_token_amount), toAmount: num(a.to_token_amount), anomalous: Boolean(a.is_anomalous) };
+  /* the block (on Solana: the slot) and the trade's place in it: Coingecko's trade ids read <network>_<block>_<transaction>_<index>_<unix time>, and the index is the only thing that orders two trades of one block */
+  const seq = num(/_(\d+)_\d+$/.exec(String(t.id || ''))?.[1]);
+  return { tx: String(a.tx_hash || ''), at: unix(a.block_timestamp), block: num(a.block_number), seq, side, tokens, priceUsd, usd: num(a.volume_in_usd), wallet: String(a.tx_from_address || ''), pool: String(a.pool_address || ''), dex: String(a.pool_dex || ''), fromMint: from, toMint: to, fromAmount: num(a.from_token_amount), toAmount: num(a.to_token_amount), anomalous: Boolean(a.is_anomalous) };
 }
 /** What Coingecko knows about the token itself: its GeckoTerminal score, the holders' spread, the authorities. GET /onchain/networks/{network}/tokens/{address}/info */
-export async function tokenInfo(mint, { network = NETWORK, ttlMs = 900_000, staleMs = 86_400_000 } = {}) {
-  const r = await cgGet(`/onchain/networks/${network}/tokens/${mint}/info`, {}, { ttlMs, staleMs }); const a = r.body?.data?.attributes || {};
-  return { mint: String(a.address || mint), symbol: String(a.symbol || ''), name: String(a.name || ''), coingeckoId: a.coingecko_coin_id || '', gtScore: num(a.gt_score), gtVerified: Boolean(a.gt_verified), holders: num(a.holders?.count), distribution: a.holders?.distribution_percentage || null,
-    mintAuthority: a.mint_authority ?? null, freezeAuthority: a.freeze_authority ?? null, honeypot: a.is_honeypot ?? null, categories: Array.isArray(a.categories) ? a.categories : [], websites: Array.isArray(a.websites) ? a.websites : [], at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+export async function tokenInfo(mint, { network = NETWORK, ttlMs = 900_000, staleMs = 86_400_000, ...rest } = {}) {
+  const r = await cgGet(`/onchain/networks/${network}/tokens/${mint}/info`, {}, { ttlMs, staleMs, ...rest }); const a = r.body?.data?.attributes || {};
+  return { mint: String(a.address || mint), symbol: String(a.symbol || ''), name: String(a.name || ''), decimals: num(a.decimals), image: a.image_url && a.image_url !== 'missing.png' ? String(a.image_url) : '', description: String(a.description || '').slice(0, 600), coingeckoId: a.coingecko_coin_id || '',
+    gtScore: num(a.gt_score), gtScoreDetails: a.gt_score_details && typeof a.gt_score_details === 'object' ? Object.fromEntries(['pool', 'transaction', 'creation', 'info', 'holders'].map(k => [k, num(a.gt_score_details[k])])) : null, gtVerified: Boolean(a.gt_verified), nsfw: Boolean(a.is_nsfw),
+    holders: num(a.holders?.count), distribution: a.holders?.distribution_percentage || null, holdersUpdatedAt: unix(a.holders?.last_updated),
+    mintAuthority: a.mint_authority ?? null, freezeAuthority: a.freeze_authority ?? null, honeypot: a.is_honeypot ?? null,
+    /* the wallet Coingecko reads as the token's developer and what it still holds of the supply (percent); the launchpad line of a token on a curve */
+    developer: String(a.developer_address || ''), developerPct: num(a.developer_holding_percentage), launchpad: launchpadOf(a.launchpad_details),
+    categories: Array.isArray(a.categories) ? a.categories : [], websites: Array.isArray(a.websites) ? a.websites : [], twitter: String(a.twitter_handle || ''), telegram: String(a.telegram_handle || ''), at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+// ---------------------------------------------------------------- 🔎 what Lens and Watch read (the Seeker app; docs.coingecko.com, read on 4 December 2026)
+// One token read in depth takes these together: the pool with its buy and sell volume, the largest holders, the token's first trades
+// (the range endpoints carry each trade's block, which on Solana is the slot) and the liquidity that went in and out. The holders, the
+// range endpoints and the liquidity events are Analyst plan and above; the holders are in beta at Coingecko.
+const includedOf = body => { const inc = new Map(); for (const x of body?.included || []) inc.set(`${x?.type}:${x?.id}`, x); return inc; };
+const tokenOf = (inc, id) => { const a = inc.get(`token:${id}`)?.attributes; return { mint: addressOfId(id), symbol: String(a?.symbol || ''), name: String(a?.name || ''), decimals: num(a?.decimals), image: a?.image_url && a.image_url !== 'missing.png' ? String(a.image_url) : '' }; };
+/** A pool resource with its tokens and its DEX named. `forMint` picks the side as in poolRow; left empty, the token is the pool's base unless the base is one of `quotes` (what coins are priced in) and the other side is not. */
+function poolWithTokens(p, inc, forMint, quotes) {
+  const base = tokenOf(inc, String(p?.relationships?.base_token?.data?.id || '')), quote = tokenOf(inc, String(p?.relationships?.quote_token?.data?.id || ''));
+  const mint = forMint || (quotes.includes(base.mint) && !quotes.includes(quote.mint) ? quote.mint : base.mint); const row = poolRow(p, mint);
+  row.dexName = String(inc.get(`dex:${row.dex}`)?.attributes?.name || row.dex); row.token = row.side === 'base' ? base : quote; row.other = row.side === 'base' ? quote : base; return row;
+}
+/**
+ * One pool by address: both of its tokens named, what it holds of each, and the dollars of the token bought and sold by window.
+ * GET /onchain/networks/{network}/pools/{address}?include=base_token,quote_token,dex&include_composition=true&include_volume_breakdown=true
+ */
+export async function poolDetail(address, forMint = '', { network = NETWORK, quotes = [], ttlMs = 45_000, staleMs = 600_000, ...rest } = {}) {
+  const path = `/onchain/networks/${network}/pools/${address}`; const r = await cgGet(path, { include: 'base_token,quote_token,dex', include_composition: 'true', include_volume_breakdown: 'true' }, { ttlMs, staleMs, ...rest });
+  if (!r.body?.data) throw new CgError('Coingecko sent no pool for that address', { status: 404, code: 'NO_POOL', path });
+  return { pool: poolWithTokens(r.body.data, includedOf(r.body), forMint, quotes), at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+/** What Coingecko finds for a word or an address: pools with their tokens named, in Coingecko's own order. GET /onchain/search/pools?query=&network=&include=base_token,quote_token,dex */
+export async function searchPools(query, { network = NETWORK, quotes = [], page = 1, ttlMs = 60_000, staleMs = 300_000, ...rest } = {}) {
+  const r = await cgGet('/onchain/search/pools', { query: String(query || '').slice(0, 80), network, include: 'base_token,quote_token,dex', page }, { ttlMs, staleMs, ...rest }); const inc = includedOf(r.body);
+  return { pools: (r.body?.data || []).map(p => poolWithTokens(p, inc, '', quotes)), at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+/** The pools that opened last on a network, the newest first, with their tokens named. GET /onchain/networks/{network}/new_pools?include=base_token,quote_token,dex */
+export async function newPools({ network = NETWORK, quotes = [], page = 1, ttlMs = 20_000, staleMs = 300_000, ...rest } = {}) {
+  const r = await cgGet(`/onchain/networks/${network}/new_pools`, { include: 'base_token,quote_token,dex', page }, { ttlMs, staleMs, ...rest }); const inc = includedOf(r.body);
+  return { pools: (r.body?.data || []).map(p => poolWithTokens(p, inc, '', quotes)), at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+/** The pools trending on a network over `duration` ('5m', '1h', '6h' or '24h'), in Coingecko's order. GET /onchain/networks/{network}/trending_pools?duration=&include=base_token,quote_token,dex */
+export async function trendingPools({ network = NETWORK, quotes = [], duration = '1h', page = 1, ttlMs = 60_000, staleMs = 600_000, ...rest } = {}) {
+  const r = await cgGet(`/onchain/networks/${network}/trending_pools`, { include: 'base_token,quote_token,dex', duration: ['5m', '1h', '6h', '24h'].includes(duration) ? duration : '1h', page }, { ttlMs, staleMs, ...rest }); const inc = includedOf(r.body);
+  return { pools: (r.body?.data || []).map(p => poolWithTokens(p, inc, '', quotes)), at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+/**
+ * A token's largest holders, the largest first (Analyst plan and above; at most 40 on Solana and 50 elsewhere; in beta at Coingecko).
+ * GET /onchain/networks/{network}/tokens/{address}/top_holders?holders=&include_pnl_details=
+ * `pct` is the share of the total supply. The trading figures come only when asked for (`pnl`), and are null where Coingecko has none.
+ */
+export async function topHolders(mint, { network = NETWORK, holders = 40, pnl = false, ttlMs = 120_000, staleMs = 1_800_000, ...rest } = {}) {
+  const r = await cgGet(`/onchain/networks/${network}/tokens/${mint}/top_holders`, { holders: holders === 'max' ? 'max' : Math.max(1, Math.min(50, Math.floor(Number(holders) || 10))), include_pnl_details: pnl ? 'true' : undefined }, { ttlMs, staleMs, ...rest }); const a = r.body?.data?.attributes || {};
+  return { holders: (Array.isArray(a.holders) ? a.holders : []).map(h => ({ rank: num(h.rank), address: String(h.address || ''), label: h.label ? String(h.label) : '', amount: num(h.amount), pct: num(h.percentage), usd: num(h.value), avgBuyUsd: num(h.average_buy_price_usd), buys: num(h.total_buy_count), sells: num(h.total_sell_count), realizedUsd: num(h.realized_pnl_usd), unrealizedUsd: num(h.unrealized_pnl_usd) })).filter(h => h.address),
+    updatedAt: unix(a.last_updated_at), at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+/** `YYYY-MM-DDTHH:MM` in UTC: the form Coingecko's range endpoints ask for (they take a UNIX time too and recommend this one). Pure. */
+export const isoMinute = unixS => new Date(Math.floor(Number(unixS) / 60) * 60_000).toISOString().slice(0, 16);
+const oldestFirst = (a, b) => (a.block ?? 0) - (b.block ?? 0) || (a.seq ?? 0) - (b.seq ?? 0) || (a.at ?? 0) - (b.at ?? 0);
+/** Page through a trades endpoint by its cursor, at most `pages` pages, and hand the trades back OLDEST FIRST whatever order they came in. `order` is the order Coingecko used ('desc': newest first), read from the pages themselves. */
+async function tradePages(path, params, mint, { perPage, pages, ...opts }) {
+  const rows = []; const seen = new Set(); let cursor, n = 0, at = 0;
+  while (n < Math.max(1, pages)) {
+    const r = await cgGet(path, { ...params, per_page: Math.max(1, Math.min(300, perPage)), cursor }, opts); n++; at ||= r.at; const page = (r.body?.data || []).map(x => tradeRow(x, mint)).filter(Boolean);
+    for (const t of page) { const k = `${t.tx}:${t.seq}:${t.side}:${t.tokens}`; if (!seen.has(k)) { seen.add(k); rows.push(t); } }
+    cursor = r.body?.meta?.next_cursor || undefined; if (!cursor || !page.length) { cursor = undefined; break; }
+  }
+  const first = rows[0], last = rows[rows.length - 1]; const order = rows.length < 2 || oldestFirst(first, last) === 0 ? '' : oldestFirst(first, last) > 0 ? 'desc' : 'asc';
+  return { trades: rows.sort(oldestFirst), complete: !cursor, pages: n, order, at: Math.floor((at || _deps.now()) / 1000) };
+}
+/**
+ * A token's trades in every pool inside a window of time, oldest first (Analyst plan and above).
+ * GET /onchain/networks/{network}/tokens/{address}/trades/range?from=&to=&per_page=300, then the cursor
+ * The window is whole minutes (`from` rounded down, `to` up), at most 30 days, and never ahead of the clock: Coingecko refuses all three.
+ * `complete` says the cursor ran out, so every trade of the window is here. When it is false the answer holds `pages` pages from ONE end
+ * of the window and `order` says which: 'desc' means the newest trades of the window, so its first seconds may be missing.
+ */
+export async function tokenTradesRange(mint, { from, to, network = NETWORK, perPage = 300, pages = 4, minUsd = 0, ttlMs = 600_000, staleMs = 0, ...rest } = {}) {
+  const now = Math.floor(_deps.now() / 1000); const f = Math.floor(Number(from) / 60) * 60; const t = Math.min(Math.ceil(Number(to) / 60) * 60, Math.floor(now / 60) * 60, f + 30 * 86_400);
+  if (!(f > 0) || !(t > f)) return { trades: [], complete: true, pages: 0, order: '', from: f, to: t, at: now };
+  const r = await tradePages(`/onchain/networks/${network}/tokens/${mint}/trades/range`, { from: isoMinute(f), to: isoMinute(t), trade_volume_in_usd_greater_than: minUsd > 0 ? minUsd : undefined }, mint, { perPage, pages, ttlMs, staleMs, ...rest });
+  return { ...r, from: f, to: t };
+}
+/**
+ * A token's latest trades in every pool, oldest first (Analyst plan and above): the last `period` ('1d', '7d' or '30d'), `pages` pages of 300.
+ * GET /onchain/networks/{network}/tokens/{address}/trades?trading_period=&per_page=300, then the cursor
+ * For a token a few minutes old this is its whole history (`complete`), which is how its first trades are read before a range window can end.
+ */
+export async function tokenTrades(mint, { network = NETWORK, period = '1d', perPage = 300, pages = 1, minUsd = 0, ttlMs = 20_000, staleMs = 300_000, ...rest } = {}) {
+  return tradePages(`/onchain/networks/${network}/tokens/${mint}/trades`, { trading_period: period, trade_volume_in_usd_greater_than: minUsd > 0 ? minUsd : undefined }, mint, { perPage, pages, ttlMs, staleMs, ...rest });
+}
+/**
+ * Liquidity put into a pool and taken out of it, as Coingecko sends them (Analyst plan and above).
+ * GET /onchain/networks/{network}/pools/{pool}/liquidity_events?kind=&per_page=50
+ * Coingecko keeps these for Solana pools on PumpSwap and Meteora DAMM v2 only, from May 2026 on. Any other pool is a 400 there, answered
+ * here as `covered: false` with no events and remembered for an hour, so the same pool is not asked again on every read.
+ */
+export async function poolLiquidityEvents(pool, { network = NETWORK, kind = '', perPage = 50, minUsd = 0, ttlMs = 60_000, staleMs = 600_000, ...rest } = {}) {
+  const id = `${network}:${pool}`; const now = _deps.now(); const none = () => ({ events: [], covered: false, at: Math.floor(now / 1000), stale: false }); const no = notCovered.get(id); if (no && now - no < 3_600_000) return none();
+  let r; try { r = await cgGet(`/onchain/networks/${network}/pools/${pool}/liquidity_events`, { kind: kind === 'add' || kind === 'remove' ? kind : undefined, per_page: Math.max(1, Math.min(50, perPage)), volume_in_usd_greater_than: minUsd > 0 ? minUsd : undefined }, { ttlMs, staleMs, ...rest }); }
+  catch (e) { if (e instanceof CgError && e.status === 400) { if (notCovered.size > 5000) notCovered.clear(); notCovered.set(id, now); return none(); } throw e; }
+  return { events: (r.body?.data || []).map(x => { const a = x?.attributes || {}; return { kind: a.kind === 'remove' ? 'remove' : 'add', at: unix(a.block_timestamp), block: num(a.block_number), usd: num(a.volume_in_usd), wallet: String(a.tx_from_address || ''), tx: String(a.tx_hash || ''), baseMint: String(a.base_token_address || ''), baseAmount: num(a.base_token_amount), quoteMint: String(a.quote_token_address || ''), quoteAmount: num(a.quote_token_amount) }; }).filter(e => e.at !== null),
+    covered: true, at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+/** The Solana mint of a coin on coingecko.com, by its coin id (the last part of its page's address); '' when the coin has none. GET /coins/{id} */
+export async function coinSolanaMint(id, { ttlMs = 3_600_000, staleMs = 86_400_000, ...rest } = {}) {
+  const r = await cgGet(`/coins/${encodeURIComponent(String(id || '').toLowerCase())}`, { localization: 'false', tickers: 'false', market_data: 'false', community_data: 'false', developer_data: 'false', sparkline: 'false' }, { ttlMs, staleMs, ...rest });
+  return { id: String(r.body?.id || id), symbol: String(r.body?.symbol || '').toUpperCase(), name: String(r.body?.name || ''), mint: String(r.body?.platforms?.solana || ''), at: Math.floor(r.at / 1000) };
 }
 /**
  * What a wallet holds on Solana, the most valuable first (Analyst plan and above; 100 holdings a page, up to `pages` pages).

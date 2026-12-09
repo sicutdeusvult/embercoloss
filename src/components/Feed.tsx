@@ -47,7 +47,7 @@ export function feedText(e: FeedEvent): string {
     case 'unsealed': return t('🔓 {s} round {n} is open: every envelope is public and anyone can re-run the draw', { s, n: Number(e.extra?.round || 0) })
     case 'gacha': { const x = e.extra || {}; const em = rarityEmoji(String(x.rarity || '')); return x.action === 'card' ? t('{e} {w} pulled a {r} from {s} Gacha round #{n}: {c}', { e: em, w, r: String(x.rarity || 'card'), s, n: String(x.round || '?'), c: String(x.name || '').replace(/^\d{4}\s*/, '') }) : t('🎴 {s} Gacha round #{n}: {p} packs opened for {k} drawn holders · {v}', { s, n: String(x.round || '?'), p: String(x.packs || 0), k: String(x.winners || 0), v }) }
     case 'council': return e.extra?.phase === 'passed' ? t('🏛️ {s} Council passed: module is now {m}', { s, m: String(e.extra?.to || '') }) : e.extra?.phase === 'failed' ? t('🏛️ {s} Council: proposal did not pass', { s }) : t('🏛️ {s} Council: vote open to switch to {m}', { s, m: String(e.extra?.to || '') });
-    case 'payout': return t('{s} paid its creator {v}', { s, v }); case 'launch': return e.extra?.handle ? t('{s} just launched by @{h}', { s, h: String(e.extra.handle) }) : t('{s} just launched', { s }); case 'graduate': return t('{s} graduated to DAMM v2 🎓', { s })
+    case 'payout': return t('{s} paid its creator {v}', { s, v }); case 'launch': return e.extra?.handle ? t('{s} just launched by @{h}', { s, h: String(e.extra.handle) }) : t('{s} just launched', { s }); case 'graduate': return e.extra?.engine === 'dlmm' ? t('{s} graduated in its DLMM Pro pool 🎓', { s }) : t('{s} graduated to DAMM v2 🎓', { s })
     default: return e.text
   }
 }

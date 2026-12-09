@@ -20,6 +20,7 @@ export function demoEnvironment(root, port = '4173', fixture = {}) {
     FOMO_TRADERS_FILE: resolve(data, 'fomo-traders.json'),
     PINATA_JWT: '', PUBLIC_BASE_URL: '', POLY_AGENT_KEY: '', COINGECKO_API_KEY: '', PYTH_API_KEY: '',
     PARITY_RPC_URL: 'off', PARITY_SAMPLE_SEC: '0', EMBER_PERP_API: 'http://127.0.0.1:9', EMBER_BASIS_JUPITER: '0',
+    WATCH_PUSH: '0', EXPO_ACCESS_TOKEN: '',
     HOST: '127.0.0.1', PORT: String(n), ...fixture };
 }
 export function replaceEnvironment(env) {

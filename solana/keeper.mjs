@@ -67,7 +67,10 @@ async function runPoolInner(l, { dry = false, log = () => {}, kick = false, floo
   const before = await getAccount(conn, ata, 'confirmed', program).then(a => a.amount).catch(() => 0n);
   const { mode } = normalizeMode({ mode: l.mode, splits: l.splits, creatorWallet: l.creatorWallet, holdersBps: l.holdersBps, payInQuote: l.payInQuote });
   let claimed = await settlePending(l, ata, dec, mode, log), onChainCreator = '', claimError = ''; // claimError: a swallowed DAMM v2 claim failure, surfaced on the result so it lands in the pool's lastError instead of only the log
-  const st = await dbcClient().state.getPool(new PublicKey(l.pool)); const inner = st?.poolState || st; onChainCreator = l.custodial ? '' : (inner?.creator?.toBase58?.() || ''); /* 🤖 ui.289: a custodial launch (the platform signed for an agent's user) pays the creator on the record, never the signer */
+  /* 🟣 a DLMM Pro coin: one visit claims what the platform's positions earned and graduates the coin when its pool says so (solana/dlmm-keeper.mjs). What it claimed joins `claimed` below and is routed exactly as a curve's fees are. */
+  const dv = l.engine === 'dlmm' ? await (await import('./dlmm-keeper.mjs')).visit(l, { dry, log }) : null;
+  if (dv) { if (dv.error) claimError = dv.error; if (dv.claimed > 0n) { claimed += dv.claimed; const usdC = await jupiterUsdPrice(l.quoteMint).catch(() => 0); const share = routeBpsFor(l); for (const c of dv.claims) recordPayout({ kind: 'claim', shareBps: share, mode, pool: l.pool, symbol: l.symbol, quoteMint: l.quoteMint, quoteTicker: l.quoteTicker, quoteUsd: usdC, claimed: Number(c.raw) / 10 ** dec, amount: 0, signature: c.signature, at: Math.floor(Date.now() / 1000), source: 'dlmm-pro' }); } }
+  const st = dv ? { poolState: dv.inner } : await dbcClient().state.getPool(new PublicKey(l.pool)); const inner = st?.poolState || st; onChainCreator = l.custodial ? '' : (inner?.creator?.toBase58?.() || ''); /* 🤖 ui.289: a custodial launch (the platform signed for an agent's user) pays the creator on the record, never the signer */
   // Graduated when the DBC pool says so OR the record already knows it (dammPool / graduatedAt). The record catches the case a
   // fresh DBC read comes back null or stale after migration, which used to make `migrated` false and skip the DAMM v2 claim.
   const migrated = poolIsGraduated(l, inner);
@@ -82,7 +85,7 @@ async function runPoolInner(l, { dry = false, log = () => {}, kick = false, floo
   }
   if (migrated && l.finisherPct > 0) { try { const { runFinisher } = await import('./finisher.mjs'); const r = await runFinisher(l, inner, { dry, log }); if (r && r.action !== 'finisher-done') log(`  ${l.symbol} · finisher: ${r.action}${r.error ? ' · ' + r.error : ''}`); } catch (e) { log(`  ${l.symbol} · finisher: ${String(e?.message || e).slice(0, 100)}`); } } // ui.168: the bag first, then the airdrop shares what is left of the leftover
   if (migrated && (l.airdropPct > 0 || l.giftPct > 0)) { try { const { runAirdrop } = await import('./airdrop.mjs'); const r = await runAirdrop(l, { dry, log }); if (r && r.action !== 'airdrop-done') log(`  ${l.symbol} · airdrop: ${r.action}${r.step ? ' · ' + r.step : ''}${r.error ? ' · ' + r.error : ''}`); } catch (e) { log(`  ${l.symbol} · airdrop: ${String(e?.message || e).slice(0, 100)}`); } }
-  if (migrated) {
+  if (migrated && !dv) {
     // Graduated: fees accrue to the platform's permanently-locked DAMM v2 position(s). Claim them, then route exactly like on the curve.
     // A failure here (a malformed position, an SDK or RPC hiccup) must NOT sink the whole round: catch it, log it, and let the round go on
     // to route whatever is already claimed so the pot still pays. The per-position toBuffer guard lives inside claimDammFees; this is the
@@ -96,7 +99,7 @@ async function runPoolInner(l, { dry = false, log = () => {}, kick = false, floo
     } catch (e) { claimError = `DAMM v2 claim failed: ${String(e?.message || e).slice(0, 140)}`; log(`  ${l.symbol}: DAMM v2 claim skipped this tick, round continues · ${String(e?.message || e).slice(0, 120)}`); }
   }
   // The DBC partner fee bucket stays claimable after migration (fees from the last swaps before graduation) - claim it always.
-  const pendingQuote = BigInt(inner?.partnerQuoteFee?.toString?.() || '0'); const quoteUsd = await jupiterUsdPrice(l.quoteMint).catch(() => 0);
+  const pendingQuote = dv ? 0n /* 🟣 claimed above, from the positions */ : BigInt(inner?.partnerQuoteFee?.toString?.() || '0'); const quoteUsd = await jupiterUsdPrice(l.quoteMint).catch(() => 0);
   if (pendingQuote > 0n && (Number(pendingQuote) / 10 ** dec) * (quoteUsd || 0) >= MIN_CLAIM_USD) {
     const tx = await claimPartnerFeeTx(l, { feeClaimer: owner.publicKey, maxBaseAmount: new BN(0), maxQuoteAmount: new BN(pendingQuote.toString()) }); /* ui.188: v2 claim for transfer-hook pools */
     if (dry) log(`  ${l.symbol}: (dry) would claim ${Number(pendingQuote) / 10 ** dec} ${l.quoteTicker}`);
@@ -367,6 +370,8 @@ export function startKeeper({ log = console.log } = {}) {
     try { log(`[keeper] ${new Date().toISOString()}`); await runKeeperOnce({ log }); } catch (e) { log(`[keeper] ${String(e?.message || e)}`); } finally { clearTimeout(wd); armNext(); }
   };
   arm(Math.min(15_000, msToNextTick()));
+  /* 🟣 DLMM Pro: a coin that reaches its target is graduated within seconds, and a launch whose opening was interrupted is finished (solana/dlmm-keeper.mjs) */
+  let stopDlmmWatch = () => {}; import('./dlmm-keeper.mjs').then(K => { if (!stopped) stopDlmmWatch = K.startDlmmWatch({ run: l => runPool(l, { log }), log }); }).catch(e => log(`[dlmm] watch not started: ${String(e?.message || e).slice(0, 120)}`));
   // 🔥 ui.124: the $EMBER fast lane. The platform coin's Buyback & burn runs every FEATURED_BURN.intervalMin minutes (3) on its own timer,
   // aligned to its slot grid plus a few seconds, through the same runKeeperOnce({ only }) path as coin:kick: claim, then the round. The
   // per-pool lock keeps it from overlapping the main tick's visit; a failure only logs, the next slot tries again.
@@ -418,5 +423,5 @@ export function startKeeper({ log = console.log } = {}) {
     /* the reset tick held the lock across a boundary: catch up at once instead of waiting a full interval */
     if (!stopped && Math.floor((Date.now() - GRACE_MS) / KEEPER_INTERVAL_MS) > Math.floor((t0 - GRACE_MS) / KEEPER_INTERVAL_MS)) { clearTimeout(timer); arm(2_000); }
   }, 15_000); kickPoll.unref?.();
-  return () => { stopped = true; clearTimeout(timer); clearTimeout(fast); clearTimeout(watch); clearTimeout(ywatch); clearTimeout(fwatch); clearTimeout(lpTimer); clearInterval(kickPoll); };
+  return () => { stopped = true; stopDlmmWatch(); clearTimeout(timer); clearTimeout(fast); clearTimeout(watch); clearTimeout(ywatch); clearTimeout(fwatch); clearTimeout(lpTimer); clearInterval(kickPoll); };
 }

@@ -20,7 +20,7 @@ if (!missing) {
   B = startBank(); node = await serveBank(B); B.fund(platform.publicKey, 100);
   // the server's own settings, pointed at the bank: its RPC node, its platform wallet, its files, and the pair's reference price (no price feed is reachable from a test)
   fs.writeFileSync(path.join(dir, 'quotes.json'), JSON.stringify({ chain: 'solana', quotes: [{ mint: SOL_MINT, ticker: 'SOL', name: 'Solana', decimals: 9, usdPrice: 150, enabled: true, engine: 'dbc' }] }));
-  Object.assign(process.env, { SOLANA_RPC_URL: node.url, SOLANA_PLATFORM_KEYPAIR: JSON.stringify([...platform.secretKey]), SOLANA_LAUNCHES_FILE: path.join(dir, 'launches.json'), SOLANA_QUOTES_FILE: path.join(dir, 'quotes.json'), SOLANA_BLOCK0_SCAN: '0' });
+  Object.assign(process.env, { SOLANA_RPC_URL: node.url, SOLANA_PLATFORM_KEYPAIR: JSON.stringify([...platform.secretKey]), SOLANA_LAUNCHES_FILE: path.join(dir, 'launches.json'), SOLANA_QUOTES_FILE: path.join(dir, 'quotes.json'), SOLANA_BLOCK0_SCAN: '0', SOLANA_LAUNCH_ENGINE: 'dbc' /* 🟣 the door of the curve program: new launches go to DLMM Pro by default, and that door has its own tests (tests/dlmm-launch.test.mjs) */ });
   for (const k of ['SOLANA_BLOCK0', 'SOLANA_RPC_URLS', 'SOLANA_RPC_WS_URL', 'SOLANA_LAUNCH_SIGNER_KEYPAIR', 'SOLANA_MODES_ALLOWED', 'SOLANA_FEE_BPS', 'SOLANA_LP_LOCK_DAYS', 'SOLANA_READ_ONLY']) delete process.env[k];
   D = await import('../solana/dbc.mjs'); B0 = await import('../solana/block0.mjs'); client = new DynamicBondingCurveClient(B.connection, 'confirmed');
 }

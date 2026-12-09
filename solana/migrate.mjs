@@ -17,6 +17,7 @@ export async function stuckPools({ olderThanSec = 120, all = false } = {}) {
   const out = []; const now = Math.floor(Date.now() / 1000); const ms = readModeState();
   const vol = marketVolumeMap(); const minMcap = Number(process.env.SOLANA_KEEPER_MIN_MCAP_USD || 10_000); const graceSec = Number(process.env.SOLANA_KEEPER_GRACE_MIN || 60) * 60;
   for (const l of listLaunches()) { if (l.stopped) continue; /* ui.198 */
+    if (l.engine === 'dlmm') continue; /* 🟣 a DLMM Pro coin is graduated by its own keeper pass (solana/dlmm-keeper.mjs), never cranked */
     if (l.dammPool || l.graduatedAt) continue; // already migrated
     if (!all && !keeperShouldVisit(l, ms[l.pool], vol.get(l.pool), minMcap, now, FEATURED_MINTS.includes(l.mint), graceSec)) continue; // small-cap after grace: skip
     let st; try { st = await poolState(l.pool, l.config, { maxAgeMs: 30_000 }); } catch { continue; }
@@ -30,6 +31,7 @@ export async function stuckPools({ olderThanSec = 120, all = false } = {}) {
 async function accountExists(conn, pk) { const info = await conn.getAccountInfo(pk); return Boolean(info); }
 /** Run the migration for one pool. Returns { steps: [...], dammPool } */
 export async function migratePool(l, { dry = false, log = () => {} } = {}) {
+  if (l?.engine === 'dlmm') throw new Error(`${l.symbol} is a DLMM Pro coin: it graduates inside its own pool and has nothing to migrate. The keeper graduates it when its target is reached (npm run dlmm -- graduate ${l.mint} does it by hand).`); /* 🟣 */
   const conn = solanaConnection(); const owner = platformKeypair(); const c = dbcClient(); const pool = new PublicKey(l.pool); const steps = [];
   const st = await poolState(l.pool, l.config); if (st.isMigrated) return { steps: ['already migrated'] }; const cfg = st.raw.cfg; const cfgKey = new PublicKey(st.config);
   const send = async (tx, extraSigners = []) => { withPriorityFee(tx); tx.feePayer = owner.publicKey; const bh = await conn.getLatestBlockhash('confirmed'); tx.recentBlockhash = bh.blockhash; tx.sign(owner, ...extraSigners); return sendRaw(tx.serialize(), { lastValidBlockHeight: bh.lastValidBlockHeight }); };

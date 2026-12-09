@@ -27,7 +27,7 @@ export function buildFomoBoard(rows, { byPool = {}, last24h = () => null, lastPa
     const d24 = last24h(r.pool) || null;
     coins.push({
       pool: r.pool, mint: r.mint, symbol: r.symbol, name: r.name, image: r.image || '', route: r.route || `/t/${r.mint}`, quoteTicker: r.quoteTicker, quoteUsd: usd,
-      marketCapUsd: num(r.marketCapUsd), volume24hUsd: num(r.volume24hUsd), fees24hUsd: num(r.fees24hUsd), holders: num(r.holders), trades: num(r.trades), progress: num(r.progress), graduated: Boolean(r.graduated), createdAt: num(r.createdAt), curated: Boolean(r.curated),
+      marketCapUsd: num(r.marketCapUsd), volume24hUsd: num(r.volume24hUsd), fees24hUsd: num(r.fees24hUsd), holders: num(r.holders), trades: num(r.trades), progress: num(r.progress), graduated: Boolean(r.graduated), createdAt: num(r.createdAt), curated: Boolean(r.curated), ...(r.engine === 'dlmm' ? { dlmm: true } : {}),
       feeBps: num(r.feeBps) || 200, graduateUsd: num(r.graduateUsd) || 40_000, airdropPct: num(r.airdropPct) || 10, shareBps: num(r.shareBps) || FOMO_SHARE_BPS,
       fomo: r.fomo, flame, flamePct, paidUsd, airdropUsd, holdersUsd, totalUsd: paidUsd + airdropUsd, claimedUsd: t ? num(t.claimedUsd) : 0, paid24hUsd: d24 ? (flame ? num(d24.holdersUsd) : num(d24.paidUsd)) : 0,
       rounds: num(r.module?.fomo?.rounds) || num(t?.rounds?.payout) || num(r.module?.rounds), lastPaidAt: num(lastPaidAt(r.pool)) || num(r.module?.lastRunAt), nextRunAt: num(r.module?.nextRunAt), pendingRaw: String(r.module?.pendingRaw || '0'),

@@ -20,8 +20,8 @@ const Pill = ({ on, yes = 'yes', no = 'no' }: { on: boolean; yes?: string; no?: 
 function LaunchCard({ l }: { l: LaunchRow }) {
   return <div className="kv pg-launch">
     <Row k="Coin" v={<span><b>{l.symbol}</b> · {l.name} · <Link to={`/t/${l.pool}`}>page</Link></span>} />
-    <Row k="Mint" v={<A v={l.mint} />} /><Row k="DBC pool" v={<A v={l.pool} />} /><Row k="DBC config" v={<A v={l.config} />} />
-    <Row k="DAMM v2 pool" v={l.dammPool ? <A v={l.dammPool} /> : <span className="muted">not graduated yet</span>} />
+    <Row k="Mint" v={<A v={l.mint} />} />{l.engine === 'dlmm' ? <Row k="DLMM Pro launch pool" v={<A v={l.pool} />} /> : <><Row k="DBC pool" v={<A v={l.pool} />} /><Row k="DBC config" v={<A v={l.config} />} /></>}
+    <Row k="DAMM v2 pool" v={l.dammPool ? <A v={l.dammPool} /> : <span className="muted">{l.engine === 'dlmm' ? 'none: it graduates inside its own pool' : 'not graduated yet'}</span>} />
     <Row k="Creator" v={<A v={l.creator} />} /><Row k="Launched" v={`${day(l.createdAt)} (${ago(l.createdAt)})`} />
     <Row k="Module" v={`${l.mode} · family ${l.family}${l.tollBps ? ` · toll ${l.tollBps / 100}%` : ''}`} /><Row k="Pair" v={`${l.quoteTicker} · tax ${l.feeBps / 100}% · graduates at ${usd(l.graduateUsd)} · ${l.tokenProgram}`} />
     <Row k="State" v={`${l.graduated ? `graduated ${day(l.graduatedAt)}` : 'on the curve'}${l.live ? '' : ' · stopped'}`} />
@@ -90,8 +90,10 @@ export default function PartnersPage() {
           <Row k="Memo in that transaction" v={f.configs.memo} />
           <Row k="Config keys in use" v={`${num(f.configs.count, 0)} (the list is in section 8 and at /api/solana/configs)`} />
           <Row k="DAMM v2 program (after graduation)" v={<A v={f.programs.dammV2} />} />
-          <Row k="Pool authorities (own every pool vault, never holders)" v={<span><A v={f.programs.dbcPoolAuthority} /> <A v={f.programs.dammV2PoolAuthority} /></span>} />
+          <Row k="DLMM Pro program (launches with engine dlmm)" v={<A v={f.programs.dlmmPro || ''} />} />
+          <Row k="Pool authorities (own every pool vault, never holders)" v={<span><A v={f.programs.dbcPoolAuthority} /> <A v={f.programs.dammV2PoolAuthority} /> <A v={f.programs.dlmmProPoolAuthority || ''} /></span>} />
         </div>
+        <p><b>DLMM Pro launches.</b> New launches are Meteora DLMM Pro launch pools. The launch row says <code>engine: "dlmm"</code>; its <code>pool</code> is the same address before and after graduation, and it has no DBC config and no DAMM v2 pool. The platform wallet pays for and creates the pool, owns its two liquidity positions and claims their fees. The launch signer co-signs both transactions of a launch, the one that creates the mint and the one that creates the pool, each with the Memo <code>ember-launchpad:&lt;SYMBOL&gt;</code>: the same wallet and the same memo as on the curve launches. Trades are read from the pool&apos;s two reserve accounts.</p>
         <p><b>Configs.</b> {f.configs.policy} New ones appear over time: the first launch with a parameter set nobody used before (a new pair, a new tax, a new cap, a new add-on) creates one, platform-paid. There is no per-curve config beyond that and no config a user can bring: every config Ember launches with names the platform wallet as partner and fee claimer. <code>/api/solana/configs</code> lists all of them with their pool counts; <code>/api/solana/launches</code> gives the config of every pool.</p>
         <p><b>Is a given address an Ember launch?</b> Paste it in the lookup in section 12 (a mint such as 6fthbRo…, a pool, a config) or call <code>GET /api/solana/lookup?q=&lt;mint | pool | config | DAMM v2 pool&gt;</code>: it answers from the launch registry, which is written at the moment the create-pool transaction lands. A coin not on file was not launched here, even if it sits on the same program.</p>
 

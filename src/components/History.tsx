@@ -34,7 +34,7 @@ export function HistorySection() {
   return <>
     <div className="section-h"><h2>{t('Ember since launch')}</h2><span className="muted">{t('since {d} · all time · UTC days', { d: h.since ? day(h.since) : NONE })}</span></div>
     <div className="kpis six" style={{ marginTop: 0 }}>
-      <div className="kpi"><div className="k">{t('Coins launched')}</div><div className="v">{k(T.launches)}</div><div className="s">{t('{n} graduated to DAMM v2', { n: k(h.graduated ?? T.graduations) })}</div></div>
+      <div className="kpi"><div className="k">{t('Coins launched')}</div><div className="v">{k(T.launches)}</div><div className="s">{t('{n} graduated', { n: k(h.graduated ?? T.graduations) })}</div></div>
       <div className="kpi"><div className="k">{t('All-time volume')}</div><div className="v">{usd(T.volumeUsd)}</div><div className="s">{(T.jupVolumeUsd || 0) > 0 ? t('Jupiter launchpad stats · {p} on Ember pools', { p: usd(T.poolVolumeUsd || 0) }) : t('implied by fees ÷ tax rate')}</div></div>
       <div className="kpi"><div className="k">{t('Trading fees')}</div><div className="v">{usd(T.feesUsd)}</div><div className="s">{t('claimed from Meteora pools')}</div></div>
       <div className="kpi"><div className="k">{t('Platform revenue')}</div><div className="v">{usd(T.revenueUsd)}</div><div className="s">{devBuy > 0 ? t('20% of fees · dev wallet bought {v} of $EMBER ({p})', { v: usd(devBuy), p: `${burnShare.toFixed(1)}%` }) : t('20% of fees')}</div></div>

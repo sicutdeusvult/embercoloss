@@ -7,7 +7,7 @@ the other files are retrieved by topic.
 
 The chapters:
 
-- `00-core.md`: Ember, the core. One launchpad on one chain (Solana, Meteora DBC → DAMM v2): the coin, the numbers, the studio,
+- `00-core.md`: Ember, the core. One launchpad on one chain (Solana; new launches on Meteora DLMM Pro, the coins before on Meteora DBC → DAMM v2): the coin, the numbers, the studio,
   trading, every page, the keeper, the front door.
 - `01-modules.md`: every fee module, its numbers, its cadence and its share of the tax; the Council's rules; the ledger.
 - `02-ember-and-money.md`: $EMBER, the fee vault, points, referrals, the portfolio and payout pages, the pairs, the modules that

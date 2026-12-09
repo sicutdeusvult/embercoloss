@@ -2,29 +2,42 @@
   <img src="docs/assets/ember-banner.svg" alt="Ember: one launchpad. Two risk desks. Solana." width="100%" />
 
   [![Version](https://img.shields.io/badge/Ember-1.39.0--ui.332-f77c56?style=flat-square)](package.json)
+  [![Launch engine](https://img.shields.io/badge/Launches-Meteora%20DLMM%20Pro-7c5cff?style=flat-square)](docs/dlmm-launch.md)
   [![Chain](https://img.shields.io/badge/Chain-Solana-14f195?style=flat-square)](https://solana.com/)
   [![Runtime](https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square)](https://nodejs.org/)
   [![Demo](https://img.shields.io/badge/Demo-no%20real%20credentials-ffb46b?style=flat-square)](#quick-start)
-  [![Local tests](https://img.shields.io/badge/Offline%20tests-99%20passed-2d997c?style=flat-square)](verification/RELEASE_STATUS.md)
+  [![Checks](https://img.shields.io/badge/npm%20run%20check-passed%20on%20Node%2022-2d997c?style=flat-square)](verification/RELEASE_STATUS.md)
 
-  **A Solana launchpad with market intelligence, programmable fee modules, and transparent trading-risk analysis.**
+  **A Solana launchpad on Meteora DLMM Pro, with market intelligence, programmable fee modules, and transparent trading-risk analysis.**
 
-  [Quick start](#quick-start) · [Hackathon entries](#hackathon-entries) · [Architecture](#architecture) · [Testing](#testing) · [Security](SECURITY.md)
+  [Quick start](#quick-start) · [What is new](#what-is-new-in-this-update) · [Hackathon entries](#hackathon-entries) · [Launch engine](#launches-on-meteora-dlmm-pro) · [Architecture](#architecture) · [Testing](#testing) · [Security](SECURITY.md)
 </div>
 
 ## What is Ember?
 
-Ember combines token launches and market discovery with tools for understanding the real cost of trading. Its Solana launch engine uses Meteora Dynamic Bonding Curve (DBC), graduating into DAMM v2. The React interface includes a launch studio, token and stock-pair discovery, wallet-aware portfolio views, fee modules, and community tools.
+Ember combines token launches and market discovery with tools for understanding the real cost of trading. Every new coin opens in a **Meteora DLMM Pro launch pool** and graduates inside that same pool; coins launched before this change keep running on the engine they were launched on, Meteora's Dynamic Bonding Curve (DBC) graduating into DAMM v2. The React interface includes a launch studio, token and stock-pair discovery, wallet-aware portfolio views, fee modules, and community tools.
 
-Two hackathon desks build on that foundation: **Parity** measures the difference between tokenized stocks and their underlying share prices, with pool depth and price-cap checks; **Basis** compares perpetual markets, order-book execution costs, funding, and modeled liquidation risk. Each exposes its calculations and the reasons that a guard refuses an action.
+Three pieces of hackathon work build on that foundation. **Parity** measures the difference between tokenized stocks and their underlying share prices, with pool depth and price-cap checks. **Basis** compares perpetual markets, order-book execution costs, funding, and modeled liquidation risk. **Lens and Watch** are the server half of the Ember Seeker app: a reading of any Solana token before a buy, and alerts when a watched token moves. Each exposes its calculations, its sources and the reasons that a guard refuses an action.
 
-> **Release status:** Source review package; no real user keys, wallet state, or historical API capture dumps included. Demo data is simulated. The source and dependency-free tests passed here; the full npm install/build and real-chain flows are **not verified** in this environment. See [verification](verification/RELEASE_STATUS.md). Do not use this package with real funds.
+> **Release status:** Source review package; no real user keys, wallet state, or historical API capture dumps included. Demo data is simulated. In the packaging environment the dependency install, the build, `npm run check`, the three fixture smoke suites and both local demos passed on Node 22; the install, the build, the smoke suites and both demos passed again on Node 24; and the launch engine's tests passed on Meteora's own program binary in a local simulator. Nothing was sent to a network from this package, GitHub's CI runners have not run it yet, and real-chain flows are **not verified** here. See [verification](verification/RELEASE_STATUS.md). Do not use this package with real funds.
+
+## What is new in this update
+
+This is the second upload of the repository (9 December 2026). The first one (4 December) held Ember `1.39.0-ui.332` with Parity and Basis. This one is the same version with the two unreleased entries at the top of [CHANGELOG_UI.md](CHANGELOG_UI.md):
+
+| | What changed | Where to look |
+| --- | --- | --- |
+| **Launch engine** | Every new launch is a Meteora DLMM Pro launch pool that graduates inside itself. The curve program and its migration to DAMM v2 stay for the coins already launched on them. The $4,000 opening, the graduation caps, the tax and its split, Block 0, the Sniper Shield, the curve shapes and the fee modules were carried over; the site says "DLMM Pro" wherever a new coin's pool is named. | [Launches on Meteora DLMM Pro](#launches-on-meteora-dlmm-pro), [docs/dlmm-launch.md](docs/dlmm-launch.md), `solana/dlmm-*.mjs`, `npm run test:dlmm` |
+| **Lens and Watch** | The backend of the Seeker app's token reader and watchlist, on Coingecko's onchain API. | [Lens and Watch](#lens-and-watch-read-a-token-before-the-buy-hear-about-it-after), [docs/lens.md](docs/lens.md), `solana/lens.mjs`, `solana/watch.mjs`, `npm run test:lens` |
+| **Review package** | The checks that the first upload could only describe were run: install, build, the whole `npm run check` chain, the fixture demos. Three source-text assertions that had gone stale were brought back in line with the code they describe, three places in the launch studio that still described the earlier engine were corrected, and the demo's launch studio shows the engine new launches run on. | [verification/RELEASE_STATUS.md](verification/RELEASE_STATUS.md) |
+
+The launch engine is a change to the platform, not a hackathon entry. The hackathon entries are listed [below](#hackathon-entries).
 
 ## Quick start
 
 ### Prerequisites
 
-- Git (optional if extracting the release ZIP), Node.js and npm. The original source requires Node >=22.16.0 and recommends Node 22.20+. Prefer an up-to-date Node 22 or 24 LTS installation; the locked Pyth receiver declares Node 24, so npm may emit an engine warning on 22. The complete dependency build needs validation on your machine.
+- Git (optional if extracting the release ZIP), Node.js and npm. The original source requires Node >=22.16.0 and recommends Node 22.20+. Prefer an up-to-date Node 22 or 24 LTS installation; the locked Pyth receiver declares Node 24, so npm emits an engine warning on 22 (the install and build passed on 22.23 with that warning, and on 24.23 without it).
 - Internet access for the first dependency install, writable disk space, a modern browser. No wallet, RPC URL, API credential, paid subscription, or Rust toolchain is required for the local web demo.
 - Keep `package-lock.json`, `.npmrc`, and `vendor/rise/` intact. The SDK is a local dependency referenced by the lockfile.
 
@@ -35,7 +48,7 @@ git clone https://github.com/sicutdeusvult/embercoloss.git
 cd embercoloss
 ```
 
-If using the ZIP, extract it and open the terminal in `embercoloss/` (the folder containing `package.json`). The clone instructions apply once the maintainer has published the package.
+If using the ZIP, extract it and open the terminal in `embercoloss/` (the folder containing `package.json`).
 
 ### 2. Install and start the actual app
 
@@ -53,13 +66,13 @@ Open **http://127.0.0.1:4173/markets**. The fixture launcher starts the original
 | --- | --- | --- |
 | Markets | [Markets](http://127.0.0.1:4173/markets) | Sample coins, search, filters, watchlists |
 | Pair picker | [Pairs](http://127.0.0.1:4173/pairs) | Stock and crypto quote pairs |
-| Launch studio | [Launch](http://127.0.0.1:4173/launch) | Curve and fee-module configuration; no deployment |
+| Launch studio | [Launch](http://127.0.0.1:4173/launch) | Curve and fee-module configuration on the DLMM Pro engine; no deployment |
 | Parity | [Parity](http://127.0.0.1:4173/parity) | Share-normalized premium, pool depth, size and gate |
 | Discount Window | [Window](http://127.0.0.1:4173/parity/window) | Illustrative allocation vs. carry-forward decisions |
 | Basis | [Basis](http://127.0.0.1:4173/basis) | Mark/index basis, funding, book costs and risk |
 | Carry | [Carry](http://127.0.0.1:4173/basis/carry) | Simulated spot/short allocation and historical fixture replay |
 | Community | [Campfire](http://127.0.0.1:4173/forum) | Local community interface; some actions require wallet context |
-| Health | [Health JSON](http://127.0.0.1:4173/healthz) | Verify `demo: true` and `keeper: false` |
+| Health | [Health JSON](http://127.0.0.1:4173/healthz) | Verify `demo: true`, `keeper: false` and `engine: "meteora-dlmm-pro"` |
 
 ### 3. Other local modes
 
@@ -70,9 +83,10 @@ Open **http://127.0.0.1:4173/markets**. The fixture launcher starts the original
 | `npm run dev` | Vite hot reload at port 5173 with local sample API at 4173 |
 | `npm run parity:fixtures -- --port 4174` | Standalone Parity fixture server with its existing smoke checks |
 | `npm run basis:fixtures -- --port 4175` | Standalone Basis fixture server with its existing smoke checks |
+| `npm run lens:fixtures -- --port 4176` | Standalone Lens and Watch fixture server (API only; the screens are in the Seeker app) |
 | `npm run start:fixtures -- --port 4181` | Combined fixture demo on a different port |
 
-Stop an existing server before reusing its port. The fixture launcher is new in this package; it requires the complete npm build and has not been integration-tested here. The original single-desk launchers are available independently.
+Stop an existing server before reusing its port. The combined launcher carries the Parity and Basis providers; Lens and Watch read a Coingecko-shaped provider of their own, so they have their own fixture server.
 
 ### No dependency download? Use the offline calculation tour
 
@@ -84,12 +98,13 @@ Open **http://127.0.0.1:4180**. This standalone, dependency-free exhibit uses th
 
 ## Hackathon entries
 
-The supplied source identifies two separate entries and distinguishes their work from the pre-existing Ember platform. Dates and attribution below come from the supplied project documentation; confirm event eligibility and the required submission track with the organizers.
+The supplied source identifies three pieces of hackathon work and distinguishes them from the pre-existing Ember platform. Dates and attribution below come from the supplied project documentation; confirm event eligibility and the required submission track with the organizers.
 
 | Entry | Hackathon / track | Contribution |
 | --- | --- | --- |
 | **Parity** | Long Tail, CoinGecko API and Superteam; Trading and Financial Markets | From 1 December 2026: normalized tokenized-stock analytics, pool census, depth and size, guarded quote and Discount Window fee module |
 | **Basis** | Solana Foundation Perps and Prediction Markets | From 2 December 2026: Phoenix market desk, execution-cost analysis, funding/carry, risk ticket, guarded open and Carry simulator |
+| **Lens and Watch** | Long Tail; the track for Seeker apps with Coingecko data | From 1 December 2026: the server half of the Ember Seeker app. A token reading with sourced findings, first-block buyers, holders and liquidity; a signed-in watchlist with push alerts. The app has its own repository. |
 
 ### Parity: tokenized stocks, priced per share
 
@@ -111,36 +126,93 @@ Basis compares the perp mark with its index, funding, hourly/daily carry, execut
 
 [Technical write-up](docs/basis.md) · [Core math](solana/basis-core.mjs) · [API handler](solana/basis-http.mjs) · [Carry](solana/carry.mjs)
 
+### Lens and Watch: read a token before the buy, hear about it after
+
+**Lens** takes whatever a phone can scan or paste (a mint, a pool, a link from a trading site, a Solana Pay request, a ticker) and answers one reading: a verdict in words, the findings behind it with the source of each, who bought in the token's first block, first ten blocks and first minute and whether they still hold, the largest holders named for what they are, and the liquidity that came in and went out. **Watch** keeps a wallet's list of tokens, checks them once a minute, and pushes an alert when a price, the liquidity or a top holder moves. Signing in is one signed message, never a transaction.
+
+Both read **CoinGecko's** onchain API with the server's key, so the phone holds none. They share the Coingecko client with Parity (`solana/coingecko.mjs`). On a server without a Solana RPC a reading says which parts it could not check instead of guessing them. A reading is a description of what the sources returned, not a safety rating or advice; thresholds and limits are in the write-up.
+
+```bash
+npm run lens:fixtures -- --port 4176
+curl "http://127.0.0.1:4176/api/solana/lens/status"
+```
+
+The fixture server answers from hand-written responses in Coingecko's shapes and labels every answer "Test fixtures, not market data". The live check with a real key, `npm run lens:doctor`, was not run for this package, and no build of the app is included here.
+
+[Technical write-up](docs/lens.md) · [Reader](solana/lens.mjs) · [Watchlist](solana/watch.mjs) · [API handler](solana/lens-http.mjs)
+
+## Launches on Meteora DLMM Pro
+
+A platform update, not a hackathon entry. Until December 2026 an Ember coin was sold on Meteora's Dynamic Bonding Curve program and, at its graduation cap, migrated into a DAMM v2 pool. A new coin now lives in **one Meteora DLMM Pro launch pool** for its whole life: the curve is a position in that pool, graduation locks the raise into the same pool, and the coin keeps trading at the same address.
+
+```mermaid
+flowchart TD
+    S[Creator signs one transaction: the coin is minted and the pool's rent is paid] --> P[The platform creates the DLMM Pro launch pool and deposits the curve]
+    P --> O[Opening block, about 36 seconds later, for everyone at once]
+    O --> C[Curve phase inside the pool]
+    C --> G[Graduation in the same pool: the raise becomes locked bids]
+    G --> T[Trading continues at the same address]
+    C -. fees .-> K[Keeper claims the fees and routes them by the coin's fee module]
+    T -. fees .-> K
+```
+
+**Carried over unchanged:** the $4,000 opening market cap, the graduation caps, the tax and its split (Meteora 20%, of which a fifth goes to the referral account or back to the trader; the other 80% is claimed by the keeper and routed by the coin's fee module), the 10% migration fee, one signature from the creator, Block 0 (now the opening block), the Sniper Shield, the Graduation Airdrop, the Finisher, the Gift, the eight curve shapes, the toll coins and the fee modules. The curve sells and raises what the DBC curve of the same launch did, within one price tick; a test compares the two.
+
+**Different:**
+
+- A launch is two transactions. The creator's makes the coin; the platform's makes the pool a moment later. Both carry the memo `ember-launchpad:<SYMBOL>` signed by the launch signer, so an indexer that watches new mints or new DLMM Pro pools finds the same address ([for indexers and terminals](docs/dlmm-launch.md#for-indexers-and-terminals)).
+- A launch costs about 0.07 SOL (0.12 with a shaped curve), because the pool's rent is the creator's; part of it returns at graduation.
+- A pair token other than SOL or USDC needs **Meteora's token badge** before a launch can open on it. This is a rule of Meteora's program for pools that keep their fees in the pair token, not a choice of Ember's; the studio shows such a pair as locked and opens it once the badge exists.
+- For its first 30 days, the most the program allows, a pool takes liquidity and limit orders from the platform only. After that, anyone's liquidity in range shares the pool's fees, which is the one part of "the fees stay the same" that cannot be promised past those days.
+- Not offered on a DLMM Pro launch: Curve Guard, Gravity Fee, Self-deepening liquidity, Founder's Buy, the Deep Pool and LP rewards modules, and the four DLMM Pro book modules on a SOL pair. The reason for each is in the [write-up](docs/dlmm-launch.md#what-a-dlmm-pro-launch-cannot-carry).
+
+`SOLANA_LAUNCH_ENGINE=dbc` sends new launches back to the curve program; every launch record carries its engine, so both kinds of coin run side by side.
+
+**How it is tested.** `npm run test:dlmm` is 29 tests. The arithmetic ones run anywhere. The others execute every transaction the engine builds (the mint, the pool, the positions, the opening block, swaps, fee claims, the graduation in each of its cases) on Meteora's own dlmm-pro program binary inside LiteSVM, a local Solana simulator. `npm run pro:fixture` and `npm run block0:fixture` fetch the binaries; without them those tests skip themselves and say so.
+
+**Not verified by this package:** nothing was sent to mainnet or devnet from here. The program is in beta, as Meteora's SDK says, and the binary under test is the one Meteora's SDK repository ships for its own tests, not a dump of the deployed program. The source's write-up records the maintainer's first launch on the deployed program (7 December 2026) and says that no coin has graduated on mainnet yet; treat live behavior as the maintainer's to demonstrate.
+
+[Write-up](docs/dlmm-launch.md) · [Economics](solana/dlmm-curve.mjs) · [A launch, start to open](solana/dlmm-launch.mjs) · [State, swaps, fees, graduation](solana/dlmm-engine.mjs) · [Keeper](solana/dlmm-keeper.mjs)
+
 ## Architecture
 
 <img src="docs/assets/architecture.svg" alt="Browser to Ember API to analytics, fixture or configured provider adapters" width="100%" />
 
 - **Frontend:** React 18, TypeScript, Vite, React Router and Lightweight Charts; desktop/mobile navigation, light/dark themes, and localized copy.
 - **Backend:** Node HTTP server (`server.mjs`), serving the built SPA, API routes, local JSON state, and provider adapters. Local demo uses loopback, read-only and keeper-off flags. Sample community/preferences state may still be written locally under `.data-demo/`.
-- **Solana:** wallet adapter integration, Meteora DBC and DAMM v2, Jupiter, Token-2022, and other feature-specific adapters. Configured transactions are a separate deployment workflow.
+- **Solana:** wallet adapter integration, Meteora DLMM Pro for new launches, Meteora DBC and DAMM v2 for the coins launched on them, Jupiter, Token-2022, and other feature-specific adapters. Configured transactions are a separate deployment workflow.
 - **Programs and agents:** Rust sources for Curve Guard and Friends Vault; a separately packaged PayBox plugin and vendored Rise SDK. They are retained for review, not built or deployed by the offline tour.
 
 ```mermaid
 flowchart LR
     U[Browser / React UI] --> A[Node HTTP API]
+    X[Seeker app, own repository] --> A
     A --> M[Markets and launch studio]
     A --> P[Parity math and gate]
     A --> B[Basis math and risk]
+    A --> N[Lens readings and Watch rounds]
     P --> F[Local fixture upstreams]
     B --> F
+    N --> F
     M --> D[Sample market state]
     F -. separately configured .-> L[CoinGecko / Jupiter / Phoenix / RPC]
-    A -. live deployments only .-> S[Meteora / Solana programs]
+    A -. live deployments only .-> S[Meteora DLMM Pro, DBC and DAMM v2 / Solana programs]
 ```
 
 ## Screenshots
 
-The following supplied captures illustrate the original interface. They were not freshly generated or verified in this packaging environment. Parity/Basis captures in the source documentation are historical replays, not current prices. The ZIP excludes the raw capture dumps.
+The first two captures were taken from this package: the launch studio of the sample server (`npm run start:demo`, simulated data, no wallet), built from this source during preparation.
 
-| Markets and launch studio | Pair picker and mobile navigation |
+| Launch studio on the DLMM Pro engine | Its curve step |
+| --- | --- |
+| ![Launch studio, sample data](docs/assets/studio-dlmm-pro.png) | ![Curve step of the launch studio, sample data](docs/assets/studio-dlmm-pro-curve.png) |
+
+The captures below were supplied with the source and illustrate the original interface. They were not regenerated for this package, and the two launch-related ones predate the DLMM Pro engine. Parity/Basis captures in the source documentation are historical replays, not current prices. The ZIP excludes the raw capture dumps.
+
+| Markets | Pair picker and mobile navigation |
 | --- | --- |
 | ![Dark markets](preview/home-desktop-dark.png) | ![Pair picker](preview/pair-picker-mobile.png) |
-| ![Launch studio](preview/launch-module-desktop.png) | ![Mobile navigation](preview/menu-mobile.png) |
+| ![Launch studio, earlier engine](preview/launch-module-desktop.png) | ![Mobile navigation](preview/menu-mobile.png) |
 
 | Parity | Basis |
 | --- | --- |
@@ -153,6 +225,8 @@ The following supplied captures illustrate the original interface. They were not
 src/                    React pages, components, styles, wallet UI
 server.mjs              Node HTTP API and static SPA server
 solana/                 Provider adapters, math, fee and transaction modules
+solana/dlmm-*.mjs       The DLMM Pro launch engine (curve math, chain side, launch, engine, keeper)
+solana/lens*.mjs        Lens; solana/watch.mjs is Watch; solana/coingecko.mjs is their client and Parity's
 scripts/                Local launchers, verification and original operator tools
 tests/                  Regression tests and synthetic fixture upstreams
 programs/               Rust on-chain program sources
@@ -160,7 +234,7 @@ paybox-plugin/          PayBox integration (separate lockfile)
 vendor/rise/            Required vendored SDK with upstream license
 public/                 Branding and application assets
 tour/                   Dependency-free calculation exhibit
-docs/                   Technical docs, handbook and architecture graphics
+docs/                   Technical docs (dlmm-launch.md, lens.md, parity.md, basis.md), handbook and graphics
 verification/           This packaging run's scoped verification report
 .github/workflows/      Local-only CI checks; no deploy job
 .env.example            Blank sensitive fields and safe example flags
@@ -178,22 +252,33 @@ After `npm ci`:
 
 ```bash
 npm run build
-npm run check
+npm run check           # the whole chain: types, source, module checks, every test suite and smoke below
 npm run test:parity
 npm run test:basis
+npm run test:lens
+npm run test:dlmm
 ```
 
-Start the basic demo in one terminal (`npm run start:demo` after building); in another run `npm run test:local`. That smoke suite checks the local API and rejects a non-loopback target. Run full tests only on an isolated machine without production credentials. Do not use the operator, keeper, spike, settlement or mainnet commands as a shortcut to get tests passing. Rust and SDK-integrated checks may require additional tools or fixtures.
+`npm run check` passed here from start to finish, with and without the simulator fixtures; the counts are in the [verification report](verification/RELEASE_STATUS.md). To run the launch engine's simulator tests, fetch the fixtures first (Linux, macOS or WSL):
+
+```bash
+npm run pro:fixture
+npm run block0:fixture
+npm run test:dlmm
+```
+
+Start the basic demo in one terminal (`npm run start:demo` after building); in another run `npm run test:local`. That smoke suite checks the local API and rejects a non-loopback target. Run full tests only on an isolated machine without production credentials. Do not use the operator, keeper, spike, settlement or mainnet commands as a shortcut to get tests passing. Rust and SDK-integrated checks may require additional tools or fixtures. One test outside the chain fails by design until the maintainer acts: `npm run test:emergency` pins a hash of one function as a review gate, and that gate was already open in the supplied source.
 
 ## Fee modules on Meteora DLMM Pro (unreleased)
 
-The original package includes experimental DLMM Pro modules (Wall, Bedrock, Farm, Citadel). These are not enabled in the release demo; see [their design notes](docs/dlmm-pro.md). Other modules, POLY, community and agent integrations have their own external configuration and limits. Source presence is not evidence that an integration is deployed or tested.
+Not to be confused with the launch engine above. The original package also includes four experimental fee modules that keep a book of their own on DLMM Pro (Wall, Bedrock, Farm, Citadel). These are not enabled in the release demo; see [their design notes](docs/dlmm-pro.md). Other modules, POLY, community and agent integrations have their own external configuration and limits. Source presence is not evidence that an integration is deployed or tested.
 
 ## More information
 
 - [Installation and troubleshooting](LOCAL_SETUP.md)
 - [Judges' walkthrough and submission copy](docs/HACKATHON.md)
 - [API and integration guide](docs/API.md)
+- [The DLMM Pro launch engine](docs/dlmm-launch.md) and [Lens and Watch](docs/lens.md)
 - [Security and publication checklist](SECURITY.md)
 - [Manual GitHub upload instructions](PUBLISH.md)
 - [Original source README and technical context](README.upstream.md) (historical; not current setup instructions)

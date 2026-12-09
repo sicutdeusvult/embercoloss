@@ -9,7 +9,7 @@ import { PublicKey } from '@solana/web3.js';
 import { dbcClient, listLaunches, jupiterUsdPrices, platformPubkey, SOLANA_ECON, migrationFeeRaw } from '../solana/dbc.mjs';
 import { listPayoutsAll as listPayouts } from '../solana/ledger.mjs';
 const only = process.argv.includes('--pool') ? process.argv[process.argv.indexOf('--pool') + 1] : '';
-const launches = listLaunches().filter(l => !only || l.pool === only || l.mint === only); const c = dbcClient(); const platform = platformPubkey().toBase58();
+const launches = listLaunches().filter(l => l.engine !== 'dlmm' /* 🟣 this audit reads the curve program's fee buckets; a DLMM Pro coin has none (npm run dlmm -- status <pool>) */ && (!only || l.pool === only || l.mint === only)); const c = dbcClient(); const platform = platformPubkey().toBase58();
 console.log(`Auditing ${launches.length} pool(s) for fee claimer ${platform}\n`);
 const prices = await jupiterUsdPrices([...new Set(launches.map(l => l.quoteMint))]); const ledger = listPayouts();
 const rows = []; const cfgCache = new Map(); let i = 0;

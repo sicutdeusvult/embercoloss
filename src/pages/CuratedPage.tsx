@@ -31,7 +31,7 @@ function Plate({ m, lead }: { m: Market; lead?: boolean }) {
       {m.curatedNote ? <blockquote className="cp-note">{m.curatedNote}</blockquote> : null}
       {m.description ? <p className="cp-desc">{m.description}</p> : null}
       <div className="cp-figs">
-        <Figure label={t('Market cap')} value={usd(m.marketCapUsd)} sub={m.graduated ? t('DAMM v2 · locked LP') : t('{p} to {v}', { p: pct(m.progress), v: usd(m.graduateUsd) })} />
+        <Figure label={t('Market cap')} value={usd(m.marketCapUsd)} sub={m.graduated ? (m.dlmm ? t('DLMM Pro · locked LP') : t('DAMM v2 · locked LP')) : t('{p} to {v}', { p: pct(m.progress), v: usd(m.graduateUsd) })} />
         <Figure label={t('24h volume')} value={usd(m.volume24hUsd)} />
         <Figure label={t('Holders')} value={m.holders ? `${num(m.holders, 0)}${m.holdersCapped ? '+' : ''}` : NONE} />
         <Figure label={t('Paid out by its module')} value={usd(paidToHolders(m))} sub={m.allTime?.rounds ? t('{n} rounds', { n: num(m.allTime.rounds, 0) }) : undefined} />

@@ -15,6 +15,7 @@ export const isPreIpo = (quote?: Quote): boolean => isPreStock(quote) || isTesse
  *  `economics.toll.ready` reports). null: open. */
 export type PairLock = 'badge' | 'v2' | null
 export function pairLock(quote?: Quote, econ?: Economics | null): PairLock {
+  if (econ?.launchEngine === 'dlmm') return quote?.launch && quote.launch.open === false ? 'badge' : null /* 🟣 a DLMM Pro launch pool takes its fees in the pair token, which Meteora allows for SOL, USDC and the tokens it has whitelisted */
   if (!quote?.needsConfig2) return null
   if (quote.hasBadge === false) return 'badge'
   return econ?.toll?.ready ? null : 'v2'

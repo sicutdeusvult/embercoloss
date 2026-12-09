@@ -17,6 +17,7 @@ const poolCache = new Map(); // baseMint → { at, pool, state }
 /** The DAMM v2 pool for a graduated launch: cached on the launch record after first discovery. An operator can PIN it (pinDammPool, ui.132):
  *  a pinned pool is never swapped back for the migration pool, even when it cannot be read for a moment. */
 export async function dammPool(l, { refresh = false } = {}) {
+  if (l?.engine === 'dlmm') return null; /* 🟣 a DLMM Pro coin graduates inside its own launch pool: it never has a DAMM v2 pool, and one somebody else opened for its mint is not its pool */
   const hit = poolCache.get(l.mint); if (!refresh && hit && Date.now() - hit.at < 15_000) return hit;
   let pool = l.dammPool ? new PublicKey(l.dammPool) : null; let state = null;
   if (pool) state = await cpAmm().fetchPoolState(pool).catch(() => null);

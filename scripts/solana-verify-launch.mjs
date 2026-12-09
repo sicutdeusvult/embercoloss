@@ -7,6 +7,7 @@ import { dbcClient, listLaunches, SOLANA_ECON, shieldFeeBps } from '../solana/db
 import { block0ConfigKind, readSchedule } from '../solana/block0.mjs'; /* 0️⃣ */
 const key = process.argv[2]; if (!key) { console.error('usage: node scripts/solana-verify-launch.mjs <pool-or-mint>'); process.exit(1); }
 const l = listLaunches().find(x => x.pool === key || x.mint === key); if (!l) { console.error('not an Ember launch'); process.exit(1); }
+if (l.engine === 'dlmm') { console.log(`${l.symbol} is a DLMM Pro launch: it has no curve config to verify. Its pool, its opening and its graduation: npm run dlmm -- status ${l.pool}`); process.exit(0); } /* 🟣 */
 const c = dbcClient(); const pool = await c.state.getPool(new PublicKey(l.pool)); const ps = pool?.poolState || pool; const cfg = await c.state.getPoolConfig(new PublicKey(l.config)); const cs = cfg?.poolConfig || cfg;
 const bf = cs.poolFees.baseFee; const cliff = Number(bf.cliffFeeNumerator.toString()) / 1e7; const periods = Number(bf.firstFactor || bf.numberOfPeriod || 0); const freq = Number((bf.secondFactor || bf.periodFrequency || 0).toString()); const red = Number((bf.thirdFactor || bf.reductionFactor || 0).toString()); const mode = Number(bf.baseFeeMode);
 const now = Math.floor(Date.now() / 1000); const act = Number(ps.activationPoint?.toString?.() || 0); const elapsed = act ? now - act : 0; const period = freq ? Math.min(periods, Math.floor(elapsed / freq)) : 0;

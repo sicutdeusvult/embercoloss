@@ -1,9 +1,9 @@
 // Real-time trades over Helius LaserStream (Yellowstone gRPC). Subscribes to every transaction that touches one of our pools
-// (DBC curve pools + DAMM v2 pools after graduation), decodes the swap from token-balance deltas exactly like the poller, and
+// (DBC curve pools + DAMM v2 pools after graduation; 🟣 DLMM Pro launch pools, for life), decodes the swap from token-balance deltas exactly like the poller, and
 // pushes it into the trade store + live feed within ~1 s of confirmation. The HTTP poller keeps running as backfill.
 //   LASERSTREAM_URL=https://laserstream-mainnet-fra.helius-rpc.com   LASERSTREAM_TOKEN=<gRPC token from the Helius dashboard>
 import bs58 from 'bs58';
-import { listLaunches, decodeSwap, ingestTrades, poolVaults } from './dbc.mjs';
+import { listLaunches, decodeSwap, decodeDlmmSwap, ingestTrades, poolVaults } from './dbc.mjs';
 
 let handle = null, watching = '', stopping = false, stats = { started: 0, txs: 0, trades: 0, reconnects: 0, lastAt: 0, error: '' };
 export const streamStats = () => ({ ...stats, enabled: Boolean(process.env.LASERSTREAM_URL && process.env.LASERSTREAM_TOKEN), pools: watching ? watching.split(',').length : 0 });
@@ -28,6 +28,9 @@ async function open(log) {
       const keys = [...(info.transaction?.message?.accountKeys || []), ...(meta.loadedWritableAddresses || []), ...(meta.loadedReadonlyAddresses || [])].map(k => bs58.encode(k));
       const hit = keys.map(k => index.get(k)).find(Boolean); if (!hit) return;
       const { l } = hit; const owner = keys[0]; const pre = meta.preTokenBalances || [], post = meta.postTokenBalances || [];
+      if (l.engine === 'dlmm') { /* 🟣 a DLMM Pro launch pool is read at its own two reserves, as the poller reads it (dbc.mjs decodeDlmmSwap). The curve's decoder would take the platform's deposits, the graduation or anybody's liquidity for trades: they touch the same pool. */
+        const d = decodeDlmmSwap(l, { keys, pre, post }); if (!d) return;
+        stats.trades += ingestTrades(l, [{ signature: bs58.encode(info.signature), timestamp: Math.floor(Date.now() / 1000), ...(Number(t.slot) > 0 ? { slot: Number(t.slot) } : {}), side: d.side, trader: owner, baseAmount: d.baseAmount, quoteAmount: d.quoteAmount, postBase: d.postBase, live: true }]); return; }
       // A graduated pool is measured only at its own DAMM vaults: routed transactions that merely pass through it (SOL→MET→EMBER→X)
       // are either decoded exactly or ignored, never guessed from wallet deltas - that guessing is what inflated $EMBER's price.
       const strict = hit.kind === 'damm'; const vaults = strict ? hit.vaults : poolVaults(l.pool); if (strict && !vaults) return;

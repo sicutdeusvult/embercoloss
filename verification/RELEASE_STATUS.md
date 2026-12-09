@@ -1,29 +1,52 @@
-# Public-review preparation: verification status
+# Public-review package: verification status
 
-Source version: `1.39.0-ui.332`. This report describes the cleaned public-review package, not the source archive's earlier test reports. Remote target was checked read-only and no repository mutations were performed.
+Source version: `1.39.0-ui.332` with the two unreleased entries at the top of `CHANGELOG_UI.md` (the DLMM Pro launch engine; Lens and Watch). This report describes the second public-review package, prepared on 9 December 2026, not the source archive's earlier test reports and not the first package's report, which it replaces.
+
+Everything below was run on the files of this package, on Ubuntu 24.04 (x86-64, 2 cores, 7 GB of memory) with Node 22.23.5 and npm 10.9.9, unless a row says otherwise. Nothing was sent to a blockchain network, no real credential was used, and no repository was written to.
 
 ## Results of this preparation
 
 | Check | Result | Evidence / scope |
 | --- | --- | --- |
-| `npm run check:source` | PASS | Lockfile metadata, local vendor package, 2,448 local imports, 364 JS syntax checks, 17 required local graphics and app hooks |
-| `npm run test:offline` | PASS | 99 passed, 0 failed on Node 22.16.0 (npm 10.9.2); original dependency-free tests plus new demo-environment and calculation tests |
-| `npm run release:check` | PASS, scoped | Text patterns and forbidden filenames; six reviewed fixture/vendor exceptions; never prints matched secret text |
-| SVG assets | PASS | Four new SVG files parse as XML |
-| Offline tour HTTP | PASS | Loopback request to the exhibit and all required modules/assets returned HTTP 200; three non-allowlisted paths returned 404; POST returned 405 |
-| Offline tour browser | BLOCKED | Chromium navigation to the local tour was blocked by the environment's browser policy. The HTTP and arithmetic tests are not a browser interaction pass. |
-| Dependency installation | BLOCKED | Registry DNS resolution failed; `npm ci --offline --ignore-scripts` returned ENOTCACHED because required packages were not cached. Node 22 emitted a warning for the locked Pyth receiver declaring Node 24. |
-| `npm run build` | BLOCKED | Actual compiler was invoked, but required dependencies such as Vite and React were missing; first error TS2688 (`vite/client`). No built `dist/` shipped. |
-| `npm run check` | BLOCKED | Stops at TypeScript dependency errors; dependency-aware suite cannot be represented as passing. |
-| `npm run start:fixtures`, individual fixture smoke suites, `test:fixtures`, `test:local` | NOT VERIFIED | Require installed dependency tree and built application. New combined launcher is provided but not executed end-to-end here. CI is configured to exercise these checks after publication, not evidence that they passed. |
-| Rust/PayBox builds, configured provider reads, wallet signing, actual transactions | NOT RUN | No live credentials or funds were used. No assertion of security audit, production readiness, market data accuracy or execution success. |
+| `npm run release:check` | PASS, scoped | 727 files, text patterns and forbidden filenames; seven reviewed fixture/vendor exceptions; never prints matched secret text |
+| `npm run check:source` | PASS | Lockfile metadata, local vendor package, 2,564 local imports, 385 JS syntax checks, 17 required local graphics and app hooks |
+| `npm run test:offline` | PASS | 99 passed, 0 failed; original dependency-free tests plus the demo-environment and calculation tests |
+| `npm ci` | PASS | 1,193 packages from the lockfile. One EBADENGINE warning: the locked Pyth receiver declares Node 24 |
+| `npm run build` | PASS | `tsc -b` and `vite build`. No built `dist/` is shipped |
+| `npm run check`, simulator fixtures absent | PASS | The whole chain, start to finish (about 8 minutes), run before the last corrections listed below (the studio's three places and the review demos' push setting). The tests that need the simulator skip themselves and say why; those three suites were run again on the final files with the fixtures moved aside: `test:pro` 23 passed, 44 skipped; `test:dlmm` 13 passed, 16 skipped; `test:block0` 22 passed, 17 skipped |
+| `npm run pro:fixture`, `npm run block0:fixture` | PASS | Fetched Meteora's test binaries at their pinned commits (SHA-256 checked by the scripts) and LiteSVM 0.8.0 into `.cache/`, which Git ignores |
+| `npm run check`, simulator fixtures present | PASS | The whole chain on the final files (about 11 minutes), nothing skipped in the three suites above: `test:pro` 67 passed; `test:dlmm` 29 passed; `test:block0` 39 passed |
+| What the chain contains | PASS | Type check; `node --check server.mjs`; source check; 397 module checks; Paper Mill smoke; admin operations; `test:ui:logic` 74; `test:sealed` 48 and 10; `test:private` 25; `test:pro`; `test:dlmm`; `test:side` 15; `test:scan` 14; `test:claims` 9; `test:parity` 66 and 7; Parity smoke 14 checks; `test:lens` 30; Lens and Watch smoke 11 checks; `test:basis` 38 and 5; `test:block0`; Basis smoke 11 checks; Campfire smoke 50 checks; agent token checks 18; agent perps checks 43 |
+| Skipped inside the chain | SKIPPED | The PayBox agent smoke and the agent private test (the plugin's own `dist/` is not built here) and the wallet smoke (it needs Playwright as a Node package). Each script says so and passes the chain on |
+| `npm run start:demo` with `npm run test:local` | PASS | 30 local API, static asset, deep-link and safety checks. `/healthz` answers `demo: true`, `keeper: false`, `engine: "meteora-dlmm-pro"` |
+| `npm run start:fixtures` with `npm run test:fixtures` | PASS | Combined fixture demo on port 4181: health, six Parity tokens and nine Basis markets, all labeled as fixtures |
+| `npm run lens:fixtures` | PASS | The fixture server answered `/api/solana/lens/status` (live, on a demo server, attribution marked as fixtures) and a reading for a made-up ticker, also marked as fixtures |
+| `npm run tour` | PASS | Loopback requests to all eight paths of the exhibit's allowlist returned HTTP 200; three paths outside it returned 404; POST returned 405. In headless Chrome the page drew its two graphs and redrew them when an input changed, with no page error (one 404 in the console, consistent with the browser's own favicon request, which the allowlist does not serve) |
+| Browser walk, sample server | PASS, scoped | Headless Chrome 158 loaded `/markets`, `/pairs`, `/launch`, `/how`, `/meteora`, `/developers`, `/partners`, `/portfolio`, `/forum`, `/parity` and `/basis` with no page error, and walked the five steps of the launch studio: the preview reads "stays in DLMM Pro", the opening block and the launch cost are the DLMM Pro engine's. Token logos proxied from other hosts did not load in the packaging sandbox (its network policy), so they show as placeholders in the two captures under `docs/assets/`. No wallet was connected |
+| `npm run test:emergency` | 80 of 81 | Outside the chain. The one failing test is a review gate, not a regression: it pins a SHA-256 of `dbcPool()` and asks the maintainer to re-read `solana/emergency-plan.mjs` against the function before updating the hash. The gate was already open in the supplied source (same hash), the DLMM Pro work did not touch that function, and the hash was deliberately left for the maintainer |
+| Node 24 | PASS, partly | In a clean copy on Node 24.23.0 with npm 10.9.9: `npm ci` (no engine warning), `npm run build`, `release:check`, `check:source`, `test:offline` 99, the Parity, Basis and Lens smokes, `test:lens` 30, `test:local`, `test:fixtures`, and `test:dlmm` 29 with the fixtures fetched earlier. The whole `npm run check` chain was not repeated on Node 24 |
+| GitHub Actions (`.github/workflows/ci.yml`) | NOT RUN | The workflow lists commands that passed here; it has not run on GitHub's machines. Its `launch-engine` job fetches the simulator fixtures on the runner |
+| Windows, macOS | NOT RUN | The simulator has no Windows build (use WSL); nothing else was tried on either system |
+| Rust/PayBox builds, configured provider reads (`parity:doctor`, `basis:doctor`, `lens:doctor`), wallet signing, the Seeker app, actual transactions | NOT RUN | No live credentials or funds were used. No assertion of security audit, production readiness, market data accuracy or execution success |
 
-## Packaging changes
+## What the launch engine's tests do and do not show
+
+`npm run test:dlmm` executes every transaction the DLMM Pro engine builds (the mint, the pool, the positions, the opening block, swaps, fee claims, the graduation in each of its cases, the launch signer's memo on both transactions) on the program binary that Meteora's SDK repository ships for its own tests, inside LiteSVM. That binary is not a dump of the deployed program, and the program is in beta. Nothing in this package was sent to mainnet or devnet. The source's write-up (`docs/dlmm-launch.md`) records the maintainer's first launch on the deployed program on 7 December 2026 and states that no coin has graduated on mainnet yet; this package adds no evidence of its own about live behavior.
+
+## Changes made to the source while preparing this package
+
+The package is the latest Ember source under the first package's publication rules. Beyond those rules, these changes were made and are part of what was tested:
+
+- **Three source-text assertions that the supplied source itself failed** were brought back in line with the code they describe. `scripts/test-modules.mjs`: the first holder count runs in the background through the holder queue (the assertion looked for an earlier `void holderCount(...)` call); the live strip on `/meteora` polls every 45 seconds (it looked for 15). `tests/emergency-core.test.mjs`: `send()` in `solana/modes.mjs` still opens with `assertLegacyMoneyPath`, with the options argument it has since gained. With them `npm run check` passes from start to finish; before, it stopped at the module checks.
+- **Three places in the launch studio that still described the earlier engine on a DLMM Pro launch.** The line under the trading tax said "Graduated pool: 1% dynamic fee" and now says that the coin keeps trading in the same pool at the same tax. The Review step said that one transaction creates the mint, the curve config and the pool, and now says what the creator signs on DLMM Pro. The Curve Guard card, which a DLMM Pro launch cannot carry, could still appear on a server with the guard program configured, because the site lays the economics of `/markets` over those of `/quotes`; the studio now leaves it out by the engine.
+- **The sample server presents the studio of the engine new launches run on** (`/api/solana/quotes` carries the launch engine in sample mode too, and `/healthz` names it). Its sample coins are still the source's original set, which are curve coins.
+- **Publication edits beyond the first package's:** the Lens smoke starts its throwaway server without the caller's application environment, as the Parity and Basis smokes already did; the review demos keep Watch alerts in the app (`WATCH_PUSH=0`) so they never call a push service; the release scan has a seventh reviewed exception for the Lens fixtures' made-up key string; `.env.example` names the launch signer key (blank) and the DLMM Pro, Lens and Watch switches; the CI workflow runs the Lens suites and has a job for the launch engine.
+
+## Packaging
 
 - Retained application/engine source, locked dependencies, local SDK/vendor license, original regression tests, Rust programs, PayBox plugin and technical design documents.
-- Excluded large raw historical API captures, basis diagnostic capture, both wallet-linked trader directory snapshots, previous verification logs and old operator/audit documents, obsolete checksum/manifest reports, build artifacts and local state. The original source README is labeled historical. Existing public chain addresses and synthetic fixtures remain, since they are part of the source/tests; screenshots are supplied historical examples, not current measurements.
-- Restored a blank-sensitive-field `.env.example` and missing Parity example block; ignored actual environment files and private/generated material. The demo clears inherited application env and does not read local deployment files. The browser build uses a dedicated env directory and restricted public prefix. The reference deployment blueprint's keeper is off and its operator gateway value removed.
-- Added combined fixture launcher, read-only smoke script, dependency-free tour and math tests, GitHub README/diagrams/graphs, manual publication guide and scoped CI. No project-level license was invented. No remote commits, release tags, or settings were changed.
+- Excluded, as in the first package: large raw historical API captures, basis diagnostic capture, both wallet-linked trader directory snapshots, previous verification logs and old operator/audit documents, obsolete checksum/manifest reports, build artifacts and local state. The original source README is labeled historical. Existing public chain addresses and synthetic fixtures remain, since they are part of the source/tests. The screenshots under `preview/`, `docs/parity/` and `docs/basis/` are supplied historical examples, not current measurements; the two under `docs/assets/studio-*.png` were captured from this package.
+- Relative to the first package (702 files): 25 files added (the DLMM Pro engine with its tests and write-up, Lens and Watch with their tests and write-up, two captures), 74 changed, none removed; 727 in all. No project-level license was invented. No remote commits, release tags, or settings were changed.
 
 ## Reproduce on a clean machine
 
@@ -39,7 +62,16 @@ Stop the tour with Ctrl+C. Then, with registry access:
 ```bash
 npm ci
 npm run build
+npm run check
 npm run start:fixtures
 ```
 
-Run `npm run test:fixtures` in a second terminal; then stop the fixture server. Separately run the original full checks and smoke tests as documented in the README. Record the results against the commit that is actually submitted. Do not copy previous logs or use real credentials to make a local check pass.
+Run `npm run test:fixtures` in a second terminal; then stop the fixture server. For the simulator tests, on Linux, macOS or WSL:
+
+```bash
+npm run pro:fixture
+npm run block0:fixture
+npm run test:dlmm
+```
+
+Record the results against the commit that is actually submitted. Do not copy previous logs or use real credentials to make a local check pass.

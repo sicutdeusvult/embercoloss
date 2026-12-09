@@ -55,12 +55,12 @@ export function SidebarContents({ mobile = false }: { mobile?: boolean }) {
     <div className="side-bottom"><ChainCard error={Boolean(error)} loading={loading} /><div className="sidebar-foot"><a href="https://x.com/embercurve" target="_blank" rel="noreferrer" aria-label="Ember on X">𝕏</a><Link to="/contact">{t('Get in touch')} <Glyph name="upRight" size={12} /></Link><span>v1.37</span></div></div>
   </>
 }
-/** The network card: Solana, Meteora DBC → DAMM v2, and whether the API is answering. (It was the chain switch until ui.332; the site is one chain now.) */
+/** The network card: Solana, the launch engine (Meteora DLMM Pro: CHAINS.solana.engine), and whether the API is answering. (It was the chain switch until ui.332; the site is one chain now.) */
 export function ChainCard({ error, loading }: { error: boolean; loading: boolean }) {
   const c = CHAINS.solana
   const status = config.demo ? t('Demo environment') : error ? t('Connection interrupted') : loading ? t('Connecting…') : !config.configured ? t('API not configured') : t('Mainnet network')
   return <div className="network-card chain-solana"><div><img src={c.icon} width={24} height={24} alt="" /><span><b>{c.name}</b><small>{status}</small></span><i className={error ? 'network-error' : ''} /></div>
-    <span>Meteora DBC <Glyph name="arrow" size={12} /> DAMM v2</span></div>
+    <span>{c.engine}</span></div>
 }
 /** The chain pill in the top bar (ui.155): Solana, a quiet badge that opens the network's explorer. */
 export function ChainPill() {

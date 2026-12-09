@@ -127,7 +127,7 @@ export function block0RateBps(l, { create = false } = {}) {
   return tax;
 }
 /** The pool's two vaults, derived (never typed, never asked from an RPC node). */
-export function vaultsOf(l) { const pool = new PublicKey(l.pool); return { base: deriveDbcTokenVaultAddress(pool, new PublicKey(l.mint)).toBase58(), quote: deriveDbcTokenVaultAddress(pool, new PublicKey(l.quoteMint)).toBase58() }; }
+export function vaultsOf(l) { if (l?.engine === 'dlmm' && l.dlmm?.reserveX && l.dlmm?.reserveY) return { base: l.dlmm.reserveX, quote: l.dlmm.reserveY }; /* 🟣 a DLMM Pro pool's two reserves, as the launch recorded them */ const pool = new PublicKey(l.pool); return { base: deriveDbcTokenVaultAddress(pool, new PublicKey(l.mint)).toBase58(), quote: deriveDbcTokenVaultAddress(pool, new PublicKey(l.quoteMint)).toBase58() }; }
 
 /** The swaps of ONE pool in a parsed transaction, from the program's own events. One swap emits EvtSwap, EvtSwap2 and EvtSwap3 (ix_swap.rs),
  *  so only the newest family present is read. `decodeEvent(bytes)` is the IDL's event coder, handed in. Each: { buy, input, output, trading, protocol, referral }. */
@@ -176,6 +176,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function scanBlock0(l, { conn, decodeEvent = null, activationSlot = 0, maxPages = 20, pageSize = 1000, maxTx = 80, now = () => Math.floor(Date.now() / 1000), pause = 800 } = {}) {
   if (!l?.pool || !l?.mint || !l?.quoteMint) return { ok: false, reason: 'not a pool record' };
   let slot = 0, finalized = false;
+  /* 🟣 A DLMM Pro coin's Block 0 is its OPENING block: the pool exists a few seconds before anybody can trade, and the first block of trading is the one that pays 90%.
+     On the slot clock that block is the pool's activation point itself. With a Sniper Shield the pool counts seconds: the record is then the swaps of the opening second. */
+  if (l.engine === 'dlmm') return scanOpeningBlock(l, { conn, maxPages, pageSize, maxTx, now, pause });
   if (l.signature) { const st = await conn.getSignatureStatuses([l.signature], { searchTransactionHistory: true }); const v = st?.value?.[0]; if (v && !v.err && v.slot) { slot = Number(v.slot); finalized = v.confirmationStatus === 'finalized'; } }
   if (!slot && Number(activationSlot) > 0) { slot = Number(activationSlot); finalized = true; } /* a Block 0 coin without its signature on file: the pool's own activation point IS the creation slot */
   if (!slot) return { ok: false, reason: l.signature ? 'the creation transaction is not on the chain yet' : 'no creation transaction on file' };
@@ -189,6 +192,22 @@ export async function scanBlock0(l, { conn, decodeEvent = null, activationSlot =
   return { ok: true, record: buildRecord(l, { slot, rows, final: finalized, complete, unread: mine.length - read.length + failed, at: now() }) };
 }
 
+async function scanOpeningBlock(l, { conn, maxPages, pageSize, maxTx, now, pause }) {
+  const d = l.dlmm || {}; const point = Number(d.openPoint || 0); if (!point || d.stage !== 'live') return { ok: false, reason: 'the pool is not open yet' };
+  const bySlot = d.clock === 'slot'; const head = await conn.getSlot('confirmed'); const chainNow = bySlot ? head : now();
+  if (chainNow <= point) return { ok: false, reason: 'trading has not opened yet' };
+  const inBlock = s => (bySlot ? Number(s.slot) === point : Number(s.blockTime || 0) >= point && Number(s.blockTime || 0) <= point + 1); const before0 = s => (bySlot ? Number(s.slot) < point : Number(s.blockTime || 0) < point);
+  const pool = new PublicKey(l.pool); const mine = []; let before, complete = false, slot = bySlot ? point : 0;
+  for (let page = 0; page < maxPages && !complete; page++) {
+    const sigs = await conn.getSignaturesForAddress(pool, { limit: pageSize, ...(before ? { before } : {}) }, 'confirmed'); for (const s of sigs) if (inBlock(s) && !s.err) { mine.push(s.signature); if (!bySlot && (!slot || Number(s.slot) < slot)) slot = Number(s.slot); }
+    if (sigs.length < pageSize || before0(sigs[sigs.length - 1])) complete = true; else before = sigs[sigs.length - 1].signature;
+  }
+  if (!slot) slot = Math.max(1, head - Math.round(Math.max(0, now() - point) * 2.5)); /* nobody traded in the opening second: the slot it fell in, near enough for a record with no rows */
+  let finalized = false; try { finalized = (await conn.getSlot('finalized')) > (bySlot ? point : slot) + 1; } catch {}
+  mine.reverse(); const read = mine.slice(0, maxTx); const vaults = vaultsOf(l); const rows = []; let failed = 0;
+  for (const sig of read) { let tx = null; for (let i = 0; i < 3 && !tx; i++) { try { tx = await conn.getParsedTransaction(sig, { maxSupportedTransactionVersion: 255, commitment: 'confirmed' }); } catch (e) { if (i === 2) break; await sleep(pause * (i + 1)); } } if (!tx) { failed++; continue; } rows.push(...readBlock0Tx(l, tx, { vaults, decodeEvent: null, signature: sig })); }
+  return { ok: true, record: buildRecord(l, { slot, rows, final: finalized, complete, unread: mine.length - read.length + failed, at: now() }) };
+}
 /** The few fields a market row carries: is the fee on, and what the creation block held. `supplyRaw` is the whole supply in base units. Pure. */
 export function block0Tag(l, supplyRaw) {
   const b = l?.block0; if (!b) return null; const net = big(b.buys?.base) - big(b.sells?.base);

@@ -14,9 +14,10 @@ import nacl from 'tweetnacl';
 import bs58 from 'bs58';
 import { PublicKey } from '@solana/web3.js';
 import { coinState as perpCoin, exposure as perpExposure, moduleChangeBlocked, unwindMode } from './perp.mjs';
-import { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token';
+import { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { solanaConnection, listLaunches, saveLaunches, platformPubkey, dbcClient, invalidateMarkets, SOLANA_ECON } from './dbc.mjs';
 import { validateSplits } from './policy.mjs';
+import { dlmmModeRule } from './pro-core.mjs'; /* 🟣 what a coin in a DLMM Pro launch pool cannot be voted into */
 import { recordPayout } from './ledger.mjs';
 import { readJsonSafe, atomicWrite } from './fsutil.mjs';
 import { emit } from './events.mjs';
@@ -48,7 +49,11 @@ export async function balanceOf(mint, wallet, decimals = SOLANA_ECON.baseDecimal
 /** Circulating supply ≈ total − what still sits in the curve / DAMM vaults (read from chain). */
 export async function circulatingOf(l) {
   const conn = solanaConnection(); const total = SOLANA_ECON.totalSupply; let inPools = 0;
-  try { const st = await dbcClient().state.getPool(new PublicKey(l.pool)); const ps = st?.poolState || st; inPools += Number(ps?.baseReserve?.toString?.() || 0) / 10 ** SOLANA_ECON.baseDecimals; } catch {}
+  if (l.engine === 'dlmm') { /* 🟣 a coin in a DLMM Pro launch pool: what sits in the pool's own coin account (the curve's unsold coins, the reserve above the graduation price) and, until graduation, a reserved supply in its escrow. The curve program knows nothing of this pool: asked, it answers nothing, and the quorum would be counted against the whole supply. */
+    const held = async account => { try { return Number((await conn.getTokenAccountBalance(new PublicKey(account), 'confirmed')).value.uiAmount || 0); } catch { return 0; } };
+    if (l.dlmm?.reserveX) inPools += await held(l.dlmm.reserveX);
+    if (l.dlmm?.escrow) { try { const program = String(l.baseProgram?.toBase58?.() || l.baseProgram || '') === TOKEN_2022_PROGRAM_ID.toBase58() ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID; inPools += await held(getAssociatedTokenAddressSync(new PublicKey(l.mint), new PublicKey(l.dlmm.escrow), true, program)); } catch {} } }
+  else try { const st = await dbcClient().state.getPool(new PublicKey(l.pool)); const ps = st?.poolState || st; inPools += Number(ps?.baseReserve?.toString?.() || 0) / 10 ** SOLANA_ECON.baseDecimals; } catch {}
   return Math.max(total * 0.05, total - inPools);
 }
 export const messageFor = (kind, pool, wallet, nonce) => `Ember Council · ${kind} · pool ${pool} · wallet ${wallet} · nonce ${nonce}`;
@@ -82,7 +87,7 @@ export function normalizeChange(l, change, { admin = false } = {}) {
   if (type === 'fomoTrader') { if (l.mode !== 'fomo') throw new Error('Only a fomode👀 coin has a trader to change.'); const h = normHandle(change.handle); if (!FOMO_HANDLE_RE.test(h)) throw new Error('handle: the FOMO username, 1 to 30 letters, digits or _'); if (h.toLowerCase() === normHandle(l.fomoHandle).toLowerCase()) throw new Error(`@${h} is already the trader of this coin.`); return { type, handle: h }; }
   if (type === 'fomoFees') { if (l.mode !== 'fomo') throw new Error('Only a fomode👀 coin can route its fees this way.'); const holders = Boolean(change.holders); if (holders === Boolean(l.fomoFlame)) throw new Error(holders ? 'The fees already go to the holders.' : 'The fees already go to the trader.'); return { type, holders }; }
   if (l.mode === 'perp') { const why = moduleChangeBlocked(perpCoin(l.pool)); if (why) throw new Error(why); }
-  const mode = String(change?.mode || ''); if (!MODES.includes(mode)) throw new Error('Unknown module.'); if (mode === l.mode && !['holders', 'bounty', 'dip', 'split', 'basket', 'xmoney'].includes(mode)) throw new Error('That is already the module.');
+  const mode = String(change?.mode || ''); if (!MODES.includes(mode)) throw new Error('Unknown module.'); { const why = dlmmModeRule(l, mode); if (why) throw new Error(why); } /* 🟣 by vote or by admin: Deep Pool and LP rewards need the DAMM v2 pool of a graduated curve */ if (mode === l.mode && !['holders', 'bounty', 'dip', 'split', 'basket', 'xmoney'].includes(mode)) throw new Error('That is already the module.');
   if (l.emberBurn) { const why = emberPairRule(l.quoteMint, mode, { mint: l.mint }); if (why) throw new Error(why); } /* ui.118: a coin launched under the rule runs Burn only, by vote or by admin; the pairs from before vote as they always did */
   if (Number(l.toll?.bps) > 0 && !admin) throw new Error('A Toll coin keeps its module: the toll is part of the mint, and its route (burned, to the holders, to one winner) is what the holders bought. The Council can change its creator, its links, or pause it.'); /* 🛂 ui.257 */
   if ((isFloorMode(l.mode) || isTesseraMode(l.mode)) && !admin) throw new Error(`${isTesseraMode(l.mode) ? 'A Tessera module' : 'A Floor module'} is fixed at launch: the day's people are paid at every New York close in the pre-IPO share, and that is what the holders bought. The Council can change its creator, its links, or pause it.`); /* 🏛🧩 ui.279 */

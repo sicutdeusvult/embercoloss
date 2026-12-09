@@ -103,6 +103,7 @@ export async function circulatingRaw(l, deps = {}, { maxAgeMs = 10_000 } = {}) {
   const D = withDeps(deps); const hit = circCache.get(l.mint); if (hit && D.nowMs() - hit.at < maxAgeMs) return hit.v;
   const supplyRaw = BigInt(await D.supply(l.mint)); let inCurveRaw = 0n, inDammRaw = 0n, platformRaw = 0n;
   try { const st = await D.poolState(l.pool, l.config); const vault = st?.raw?.st?.poolState?.baseVault; inCurveRaw = vault ? await D.tokenAccountBalance(b58(vault)) : BigInt(st?.baseReserve || '0'); } catch {} /* the vault's own balance: after migration the state's baseReserve may lag */
+  if (l.engine === 'dlmm' && l.dlmm?.escrow) { try { inCurveRaw += BigInt(await D.balanceOf(l.mint, l.dlmm.escrow, await D.mintProgram(l.mint))); } catch {} } /* 🟣 a coin launched on DLMM Pro: a reserved supply (airdrop, gift, finisher) waits in its escrow until graduation, where a curve kept it in its own vault. Nobody can redeem it from there. */
   if (l.dammPool || l.graduatedAt) { try { const dp = await D.dammPool(l); if (dp) { const vault = b58(dp.state?.tokenAMint) === l.mint ? dp.vaults.base : dp.vaults.quote; inDammRaw = await D.tokenAccountBalance(vault); } } catch {} }
   try { platformRaw = BigInt(await D.balanceOf(l.mint, D.platformPk(), await D.mintProgram(l.mint))); } catch {}
   const circ = supplyRaw - inCurveRaw - inDammRaw - platformRaw; const v = { supplyRaw, inCurveRaw, inDammRaw, platformRaw, circulatingRaw: circ > 0n ? circ : 0n, at: D.now() };

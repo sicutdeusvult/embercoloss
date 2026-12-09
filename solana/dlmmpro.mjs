@@ -22,10 +22,13 @@ export const WSOL = NATIVE_MINT.toBase58();
 export const LEGACY_LIMIT = 1232;
 
 /** What the tests replace: the connection, the platform key, the sender (modes.send: priority fee, blacklist, emergency guard, confirmation). */
-export const _deps = { conn: null, platform: null, send: null, now: null, history: null };
+export const _deps = { conn: null, platform: null, send: null, now: null, history: null, launchSigner: null };
 export const D = {
   async conn() { return _deps.conn ? _deps.conn() : (await import('./dbc.mjs')).solanaConnection(); },
   async platform() { return _deps.platform ? _deps.platform() : (await import('./dbc.mjs')).platformKeypair(); },
+  /** The wallet that co-signs a launch for indexers and terminals: SOLANA_LAUNCH_SIGNER_KEYPAIR, or the platform wallet without it (dbc.mjs launchSignerKeypair,
+   *  the one a curve launch was signed with). A test that hands in its own platform gets that platform unless it names a signer too. */
+  async launchSigner() { if (_deps.launchSigner) return _deps.launchSigner(); if (_deps.platform) return _deps.platform(); return (await import('./dbc.mjs')).launchSignerKeypair(); },
   async send(tx, signers, opts) { return _deps.send ? _deps.send(tx, signers, opts) : (await import('./modes.mjs')).send(tx, signers, opts); },
   now() { return _deps.now ? _deps.now() : Math.floor(Date.now() / 1000); },
   /** The nodes that keep history, one connection each (solana/reconcile.mjs historyUrls: SOLANA_HISTORY_RPC_URL, the pool's endpoints, the public endpoint). */

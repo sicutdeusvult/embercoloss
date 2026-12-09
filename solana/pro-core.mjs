@@ -21,6 +21,15 @@ export const isProMode = m => PRO_MODES.includes(String(m || ''));
 export const enginesOf = mode => (mode === 'citadel' ? ['wall', 'bedrock', 'farm'] : isProMode(mode) ? [mode] : []);
 export const PRO_LABELS = { wall: 'The Wall', bedrock: 'Bedrock', farm: 'Farm', citadel: 'Citadel' };
 export const PRO_EMOJI = { wall: '🧱', bedrock: '⛰', farm: '🌾', citadel: '🏰' };
+/** 🟣 Why a module cannot run on a coin that lives in a Meteora DLMM Pro launch pool ('' when it can, and for every coin on a curve). Said at the
+ *  launch (dbc.mjs prepareDlmmLaunch) and asked again wherever a coin's module can change afterwards: the Council's vote, an admin's override,
+ *  set-mode. Pure. */
+export function dlmmModeRule(l, mode) {
+  if (l?.engine !== 'dlmm') return ''; const m = String(mode || '');
+  if (m === 'deep' || m === 'lp') return `${m === 'deep' ? 'Deep Pool' : 'LP rewards'} is built on the DAMM v2 pool a curve graduated into, which a coin launched on Meteora DLMM Pro never has (it graduates inside its own pool): pick another module.`;
+  if (isProMode(m) && String(l.quoteMint || '') === 'So11111111111111111111111111111111111111112') return `${PRO_LABELS[m] || m} keeps its own DLMM Pro book of the coin against SOL, and this coin's launch pool already is that pool: pick another module.`;
+  return '';
+}
 
 const int = (v, d) => { const n = Math.round(Number(v)); return v === undefined || v === null || v === '' || !Number.isFinite(n) ? d : n; };
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));

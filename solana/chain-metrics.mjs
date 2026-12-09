@@ -32,7 +32,7 @@ const FEE_DENOM = 1_000_000_000; // Meteora fee numerators are over 1e9
 
 /** Read every pool once and write the snapshot. Read-only RPC. Returns the snapshot. */
 export async function refreshChainMetrics({ log = () => {}, launches: given, write = true, deps = {} } = {}) {
-  const D = await import('./dbc.mjs'); const { PublicKey } = await import('@solana/web3.js'); const conn = deps.conn || D.solanaConnection(); const launches = (given || D.listLaunches()).filter(l => l.pool && l.mint);
+  const D = await import('./dbc.mjs'); const { PublicKey } = await import('@solana/web3.js'); const conn = deps.conn || D.solanaConnection(); const launches = (given || D.listLaunches()).filter(l => l.pool && l.mint && l.engine !== 'dlmm' /* 🟣 a DLMM Pro pool keeps no lifetime counters: its figures come from the ledger and the trades */);
   if (!given && !deps.conn) { try { await D.sweepBlock0({ log }); } catch (e) { log(`[block0] sweep: ${String(e?.message || e).slice(0, 100)}`); } } /* 0️⃣ creation blocks still to be read are read first, so the counters below are corrected by their records */
   let decodeCurve = deps.decodeCurve, decodeDamm = deps.decodeDamm;
   if (!decodeCurve) { const dbcCoder = D.dbcClient().state.program.coder.accounts; decodeCurve = data => { for (const name of ['virtualPool', 'transferHookPool']) { try { return dbcCoder.decode(name, data); } catch {} } return null; }; }

@@ -20,7 +20,7 @@ import { recordPayout } from '../solana/ledger.mjs';
 const args = process.argv.slice(2); const dry = args.includes('--dry'); const minUsd = Number(args.includes('--min') ? args[args.indexOf('--min') + 1] : process.env.SOLANA_MIN_CLAIM_USD || 0.25); const only = args.includes('--pool') ? args[args.indexOf('--pool') + 1] : '';
 // the module's share of the claim comes from policy (shareBpsFor): 40% Keep it / Split, 60% holder modules, 95% Stock Basket
 let owner; try { owner = platformKeypair(); } catch { console.error('SOLANA_PLATFORM_KEYPAIR missing - run this in the Render shell.'); process.exit(1); }
-const conn = solanaConnection(); const c = dbcClient(); const launches = listLaunches().filter(l => !only || l.pool === only || l.mint === only);
+const conn = solanaConnection(); const c = dbcClient(); const launches = listLaunches().filter(l => l.engine !== 'dlmm' /* 🟣 a DLMM Pro coin's fees are claimed by the keeper from its positions: npm run dlmm -- status <pool> */ && (!only || l.pool === only || l.mint === only));
 console.log(`${dry ? 'DRY · ' : ''}DBC partner fee claims for ${owner.publicKey.toBase58()} · ${launches.length} pool(s) · min $${minUsd}\n`);
 let claimedUsd = 0, n = 0, skipped = 0, failed = 0; const state = readModeState();
 for (const l of launches) {

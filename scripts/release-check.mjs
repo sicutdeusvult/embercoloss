@@ -23,6 +23,7 @@ const patterns = [
 const exceptions = new Map([
  ['tests/coingecko.test.mjs',new Set(['CoinGecko-shaped token'])],
  ['tests/helpers/parity-fixtures.mjs',new Set(['CoinGecko-shaped token'])],
+ ['tests/helpers/lens-fixtures.mjs',new Set(['CoinGecko-shaped token'])],
  ['tests/block0-doctor.test.mjs',new Set(['URL credential'])],
  ['tests/parity.test.mjs',new Set(['secret assignment'])],
  ['scripts/test-modules.mjs',new Set(['secret assignment'])],

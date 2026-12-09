@@ -3,7 +3,7 @@
    call goes where it says. The names below are kept for the pages that read a coin's chain or build an explorer link. */
 export type Chain = 'solana'
 export const CHAINS: Record<Chain, { name: string; short: string; icon: string; native: string; engine: string; explorer: string; explorerTx: (h: string) => string; explorerAccount: (a: string) => string; explorerToken: (a: string) => string }> = {
-  solana: { name: 'Solana', short: 'Solana', icon: '/quote-logos/sol.svg', native: 'SOL', engine: 'Meteora DBC → DAMM v2', explorer: 'https://solscan.io', explorerTx: h => `https://solscan.io/tx/${h}`, explorerAccount: a => `https://solscan.io/account/${a}`, explorerToken: a => `https://solscan.io/token/${a}` },
+  solana: { name: 'Solana', short: 'Solana', icon: '/quote-logos/sol.svg', native: 'SOL', engine: 'Meteora DLMM Pro', explorer: 'https://solscan.io', explorerTx: h => `https://solscan.io/tx/${h}`, explorerAccount: a => `https://solscan.io/account/${a}`, explorerToken: a => `https://solscan.io/token/${a}` },
 }
 /** The chain the lists show. */
 export const currentChain = (): Chain => 'solana'

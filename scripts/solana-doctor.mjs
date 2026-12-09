@@ -13,6 +13,8 @@ const env = k => String(process.env[k] || '').trim();
 env('SOLANA_PLATFORM_KEYPAIR') ? ok('SOLANA_PLATFORM_KEYPAIR set') : bad('SOLANA_PLATFORM_KEYPAIR missing');
 env('SOLANA_RPC_URL') ? ok('SOLANA_RPC_URL set') : bad('SOLANA_RPC_URL missing');
 env('SOLANA_KEEPER_ENABLED') ? ok('keeper enabled') : warn('SOLANA_KEEPER_ENABLED not set - nobody is paying fees out unless cron runs solana:keeper');
+/* 🟣 what a new launch runs on (solana/dlmm-launch.mjs launchEngine): Meteora DLMM Pro unless SOLANA_LAUNCH_ENGINE=dbc */
+{ const { launchEngine } = await import('../solana/dlmm-launch.mjs'); launchEngine() === 'dlmm' ? ok('new launches run on Meteora DLMM Pro (nothing to switch on; SOLANA_LAUNCH_ENGINE=dbc sends them back to the curve program)') : warn('SOLANA_LAUNCH_ENGINE=dbc: new launches run on the curve program (DBC → DAMM v2), not on DLMM Pro'); }
 env('SOLANA_ROUTER_ALT') ? ok(`router ALT ${env('SOLANA_ROUTER_ALT').slice(0, 8)}…`) : warn('SOLANA_ROUTER_ALT missing - SOL/USDC one-tx buys will fail on size');
 env('PINATA_JWT') ? ok('Pinata JWT set') : warn('PINATA_JWT missing - images served from local disk only');
 env('JUPITER_API_KEY') ? ok('Jupiter API key set (api.jup.ag)') : warn('no JUPITER_API_KEY - using lite-api.jup.ag, which rate-limits burns / SOL conversions / routed buys under load');
@@ -51,8 +53,17 @@ const pend = (() => { try { return JSON.parse(fs.readFileSync(path.join(dataDir,
 // 6. graduated pools resolve + fee visibility
 console.log('\nGraduated coins (DAMM v2)');
 const { dammPool, dammPendingFees } = await import('../solana/damm.mjs'); let grads = 0, missing = 0;
-for (const l of launches) { try { const s = await dbc.poolState(l.pool, l.config, { maxAgeMs: 60_000 }); if (!s.isMigrated) continue; grads++; const dp = await dammPool(l); if (!dp) { missing++; bad(`${l.symbol}: DAMM pool not found`); continue; } const f = await dammPendingFees(l); (f.positions ? ok : bad)(`${l.symbol}: pool ${dp.pool.slice(0, 8)}… · ${f.positions} platform position(s) · ${f.quote.toFixed(4)} ${l.quoteTicker} unclaimed`); } catch (e) { bad(`${l.symbol}: ${String(e?.message || e).slice(0, 80)}`); } }
+for (const l of launches) { if (l.engine === 'dlmm') continue; /* 🟣 a DLMM Pro coin graduates inside its own pool: it has no DAMM v2 pool to find (its section is below) */ try { const s = await dbc.poolState(l.pool, l.config, { maxAgeMs: 60_000 }); if (!s.isMigrated) continue; grads++; const dp = await dammPool(l); if (!dp) { missing++; bad(`${l.symbol}: DAMM pool not found`); continue; } const f = await dammPendingFees(l); (f.positions ? ok : bad)(`${l.symbol}: pool ${dp.pool.slice(0, 8)}… · ${f.positions} platform position(s) · ${f.quote.toFixed(4)} ${l.quoteTicker} unclaimed`); } catch (e) { bad(`${l.symbol}: ${String(e?.message || e).slice(0, 80)}`); } }
 grads ? ok(`${grads} graduated · ${missing} unresolved`) : ok('no graduated coins yet');
+
+// 6a. 🟣 DLMM Pro launches: a coin opens, trades and graduates in one pool. `npm run dlmm -- status` has each coin's detail.
+{ const dl = launches.filter(l => l.engine === 'dlmm'); console.log('\nDLMM Pro launches');
+  if (!dl.length) ok('none on file yet');
+  else { const opening = dl.filter(l => l.dlmm?.stage !== 'live' && !l.retired && !l.stopped); const reached = dl.filter(l => l.dlmm?.grad && !l.dlmm.grad.done);
+    ok(`${dl.length} on file · ${dl.filter(l => l.dlmm?.stage === 'live').length} open for trading · ${dl.filter(l => l.graduatedAt).length} graduated (inside their own pool)`);
+    for (const l of opening) { const min = Math.round((now - Number(l.createdAt || 0)) / 60); (min > 5 ? bad : warn)(`${l.symbol}: its opening is not finished (stage "${l.dlmm?.stage || 'none'}", launched ${min} min ago) - the server picks it up on its own; npm run dlmm -- resume does it now`); }
+    for (const l of reached) warn(`${l.symbol}: reached its target and its graduation is in progress - the keeper finishes it on its next visit; npm run dlmm -- graduate ${l.mint} does it now`);
+  } }
 
 // 6aa. Stuck graduations
 try { const { stuckPools } = await import('../solana/migrate.mjs'); const st = await stuckPools({ olderThanSec: 0, all: true }); console.log('\nGraduations'); (st.length ? warn : ok)(`${st.length} curve(s) complete but not migrated${st.length ? ' - the keeper cranks them after 2 min, or run npm run solana:migrate -- --all' : ''}`); for (const x of st.slice(0, 8)) console.log(`     ${x.l.symbol} · ${Math.round((Date.now() / 1000 - x.since) / 60)} min`); } catch {}

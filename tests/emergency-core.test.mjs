@@ -222,7 +222,7 @@ test('static backend seams bypass old keeper finally tasks and guard every commo
   const keeper = read('solana/keeper.mjs');
   const body = keeper.slice(keeper.indexOf('export async function runKeeperOnce('));
   assert.ok(body.indexOf('if (emergencyEnabled())') < body.indexOf('if (running && !only)'));
-  assert.match(read('solana/modes.mjs'), /send\(tx, signers\) \{ assertLegacyMoneyPath/);
+  assert.match(read('solana/modes.mjs'), /send\(tx, signers, \{ onSigned = null \} = \{\}\) \{ assertLegacyMoneyPath/);
   assert.match(read('solana/dbc.mjs'), /connection.sendRawTransaction = async \(bytes, opts\) => \{ guardEmergencyRaw/);
   assert.match(read('solana/rpc.mjs'), /guardEmergencyRpc\(JSON.parse\(String\(init.body\)\)\)/);
   assert.match(read('server.mjs'), /guardEmergencyRpc\(reqs\)/);

@@ -11,7 +11,7 @@ import { PublicKey } from '@solana/web3.js';
 const args = process.argv.slice(2); const dry = args.includes('--dry'); const only = args[args.indexOf('--pool') + 1] && args.includes('--pool') ? args[args.indexOf('--pool') + 1] : '';
 const D = await import('../solana/dbc.mjs'); const M = await import('../solana/modes.mjs'); const L = await import('../solana/ledger.mjs');
 const platform = D.platformKeypair(); const conn = D.solanaConnection(); const client = D.dbcClient();
-const launches = D.listLaunches().filter(l => (!only || l.pool === only || l.mint === only) && (only || l.dammPool || l.graduatedAt || l.graduated));
+const launches = D.listLaunches().filter(l => l.engine !== 'dlmm' /* 🟣 a DLMM Pro coin has no leftover to withdraw: its reserved supply leaves its escrow inside the graduation */ && (!only || l.pool === only || l.mint === only) && (only || l.dammPool || l.graduatedAt || l.graduated));
 console.log(`${launches.length} graduated coin(s) on file`);
 let claimedBase = 0, claimedQuote = 0, pools = 0, errors = 0; const out = [];
 for (const l of launches) {

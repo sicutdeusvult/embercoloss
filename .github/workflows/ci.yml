@@ -30,6 +30,10 @@ jobs:
         run: |
           npm run parity:smoke
           npm run basis:smoke
+      - name: Lens and Watch on fixtures
+        run: |
+          npm run test:lens
+          npm run lens:smoke
       - name: Basic demo smoke
         shell: bash
         run: |
@@ -52,3 +56,20 @@ jobs:
             sleep 1
           done
           SMOKE_BASE_URL=http://127.0.0.1:4181 npm run test:fixtures
+  launch-engine:
+    # The DLMM Pro launch engine, executed on Meteora's own program binary in a local simulator (LiteSVM).
+    # The binary and the simulator are not part of this repository: the two fixture steps fetch them into the ignored .cache folder.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Fetch the program fixtures and LiteSVM
+        run: |
+          npm run pro:fixture
+          npm run block0:fixture
+      - name: Launch engine tests
+        run: npm run test:dlmm

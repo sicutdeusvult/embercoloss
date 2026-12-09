@@ -33,6 +33,10 @@ services:
       - { key: HELIUS_API_KEY, sync: false }     # not needed when SOLANA_RPC_URL already is a Helius URL
       # Private balances for agents (docs/private-agent.md): the PayBox plugin's ember_private_* tools. Off until `npm run private:spike` has walked the live path. Needs EMBER_RINGS_SEED and the Helius key above, not EMBER_RINGS_LIVE.
       - { key: EMBER_AGENT_PRIVATE, value: "0" }   # "1" is on. Once wallets have joined, switch it off with "exit" (reads and withdrawals stay open), not with "0": a private balance cannot be spent without this server
+      # Launch engine (docs/dlmm-launch.md): every new coin is a Meteora DLMM Pro launch pool that graduates inside itself. "dbc" sends new launches back to the curve program; coins already launched keep their engine either way.
+      - { key: SOLANA_LAUNCH_ENGINE, value: "dlmm" }
+      - { key: SOLANA_DLMM_OPEN_SLOTS, value: "90" }   # slots between the pool's creation and the opening of trading (about 36 s): time for the platform's deposits to land. Raise it on a slow RPC.
+      - { key: SOLANA_DLMM_LP_DELAY_DAYS, value: "30" }   # days from the launch during which a pool takes liquidity and limit orders from the platform only, so its fees stay the coin's (30 is the most Meteora's program accepts; 0 opens the pool to everybody at graduation). Fixed per pool at its creation.
       # DLMM Pro modules (docs/dlmm-pro.md): The Wall, Bedrock, Farm and Citadel on Meteora DLMM Pro (beta). Off until `npm run pro:spike` has walked the live path on a coin of your own.
       - { key: EMBER_DLMM_PRO, value: "0" }   # "1" opens the four modules for launches and runs their rounds. "0": a Pro coin pays its holders in the pair token; what stands on chain stays until `npm run pro:unwind`.
       # Parity (docs/parity.md): the tokenized-stock desk at /parity, read through the Coingecko API. Without a key the desk is off and shows nothing. Run `npm run parity:doctor` with the key before the first deploy.

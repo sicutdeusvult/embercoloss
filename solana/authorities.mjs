@@ -7,19 +7,28 @@
 import { PublicKey } from '@solana/web3.js';
 import { deriveDbcPoolAuthority, DYNAMIC_BONDING_CURVE_PROGRAM_ID, DAMM_V2_PROGRAM_ID } from '@meteora-ag/dynamic-bonding-curve-sdk';
 import { derivePoolAuthority } from '@meteora-ag/cp-amm-sdk';
+import { derivePoolAuthority as deriveDlmmProPoolAuthority, DLMM_PRO_PROGRAM_ID } from '@meteora-ag/dlmm-pro-sdk';
 
 /** DBC pool authority: owns every bonding-curve pool's base and quote vaults. FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM */
 export const DBC_POOL_AUTHORITY = deriveDbcPoolAuthority().toBase58();
 /** DAMM v2 (cp-amm) pool authority: owns every graduated pool's vaults. HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC */
 export const DAMM_V2_POOL_AUTHORITY = derivePoolAuthority().toBase58();
+/** 🟣 DLMM Pro pool authority: owns the two reserves of every DLMM Pro pool, a launch pool's unsold coins included. FSUXyUKbTJ4A5Ccz5M6Uo4J2myc3RsDKTPU9vZwyeXru */
+export const DLMM_PRO_POOL_AUTHORITY = deriveDlmmProPoolAuthority().toBase58();
+export const DLMM_PRO_PROGRAM = DLMM_PRO_PROGRAM_ID.toBase58();
 export const DBC_PROGRAM = DYNAMIC_BONDING_CURVE_PROGRAM_ID.toBase58();
 export const DAMM_V2_PROGRAM = DAMM_V2_PROGRAM_ID.toBase58();
 export const JUPITER_PROGRAM = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4';
 export const SYSTEM_PROGRAM = '11111111111111111111111111111111';
 /** The two vault owners: any token account they own is a pool vault, never a holder. */
-export const POOL_AUTHORITIES = Object.freeze([DBC_POOL_AUTHORITY, DAMM_V2_POOL_AUTHORITY]);
+export const POOL_AUTHORITIES = Object.freeze([DBC_POOL_AUTHORITY, DAMM_V2_POOL_AUTHORITY, DLMM_PRO_POOL_AUTHORITY]);
 /** Everything that may never be a holder, a winner or a recipient. */
-export const PROGRAM_ADDRESSES = Object.freeze([...POOL_AUTHORITIES, DBC_PROGRAM, DAMM_V2_PROGRAM, JUPITER_PROGRAM, SYSTEM_PROGRAM]);
+export const PROGRAM_ADDRESSES = Object.freeze([...POOL_AUTHORITIES, DBC_PROGRAM, DAMM_V2_PROGRAM, DLMM_PRO_PROGRAM, JUPITER_PROGRAM, SYSTEM_PROGRAM]);
+/* 🟣 The supply a DLMM Pro launch reserves for its graduation (an airdrop, a gift, the finisher's bag) waits in an escrow account whose owner is an ordinary key, so
+   the on-curve test below would take it for a holder: the biggest one. dbc.mjs hands in the test that knows every such escrow; nothing is ever paid to one. */
+let escrowTest = () => false;
+export function setEscrowTest(fn) { escrowTest = typeof fn === 'function' ? fn : () => false; }
+export const isEscrow = owner => { try { return Boolean(escrowTest(String(owner || ''))); } catch { return false; } };
 
 // A wallet a person controls is an ed25519 keypair, so its public key is ON the curve. A program-derived address (a pool vault owner, a
 // DEX or lending vault, a multisig vault) is OFF the curve by construction. Paying an off-curve owner is paying a program: the money
@@ -33,7 +42,7 @@ export function isRealWallet(owner) {
 }
 export const pdaAllowlist = () => new Set(String(process.env.SOLANA_PDA_RECIPIENTS_ALLOW || '').split(',').map(s => s.trim()).filter(Boolean));
 /** True when `owner` may be paid: a real wallet (on-curve) that is not a program address, or an explicitly allowed PDA. */
-export function payable(owner) { const k = String(owner || ''); if (!k || PROGRAM_ADDRESSES.includes(k)) return false; return isRealWallet(k) || pdaAllowlist().has(k); }
+export function payable(owner) { const k = String(owner || ''); if (!k || PROGRAM_ADDRESSES.includes(k) || isEscrow(k)) return false; return isRealWallet(k) || pdaAllowlist().has(k); }
 /** Aggregate token accounts into holders by owner, dropping excluded and unpayable owners. Pure: used by every holder snapshot. */
 export function aggregateHolders(accounts, exclude = new Set()) {
   const byOwner = new Map();

@@ -8,6 +8,22 @@ Ember (embercurve.fun) is a token launchpad on Solana built on Meteora's Dynamic
 
 Ember is one launchpad on one chain: every coin lives on Solana, on this curve, and there is no other engine, network or skin to pick (since ui.332). This chapter is the curve.
 
+Coins launched now open in a Meteora DLMM Pro launch pool instead of the curve program (the next section). Where this chapter speaks of the curve and of the DAMM v2 pool, it describes the coins launched before; the next section says what is different for a coin launched now.
+
+## New launches run on Meteora DLMM Pro
+
+Every coin launched now opens in its own Meteora DLMM Pro launch pool and graduates inside that same pool (default; an operator can send new launches back to the curve program). Coins launched before stay on the bonding curve and in the DAMM v2 pool the rest of this chapter describes, and the coin page says which engine a coin runs on. For a coin launched on DLMM Pro, read the rest of this chapter with these differences:
+
+- The life of the coin: it opens at a $4,000 market cap. The coins for sale stand as liquidity between the opening price and the graduation price, in one pool; the rest of the supply is locked above the graduation price from the first second. When the price reaches the graduation target, the keeper, in one transaction, takes what the curve raised, sends the migration fee (10% of the raise, default) to its vault and locks the rest under the graduation price for good. Nothing migrates to another program: the pool's address never changes and the coin keeps trading there with the same tax.
+- The launch: the creator signs one transaction that creates the coin and pays the launch cost; the platform creates the pool and deposits the supply in the seconds after. Trading opens for everyone at the same instant, about 36 seconds after the launch transaction (default). Nobody can buy before that, the creator included; the studio's optional first buy waits for the opening.
+- The cost: about 0.07 SOL, or about 0.12 SOL with a shaped curve, because the rent of the pool and of its liquidity positions is paid by the creator. About 0.01 SOL of it (0.06 with a shaped curve) returns to the creator's wallet when the coin graduates. There is still no platform launch fee. The studio shows the exact figure before the signature.
+- Block 0 is the opening block: swaps in the block trading opens in pay 90%, and every swap after it pays the tax. The Sniper Shield, the Volatility Dividend, the Graduation Airdrop, the Finisher, the Gift, the eight curve shapes and the toll coins work as this chapter describes.
+- The tax and its split are the same: Meteora takes 20% of the tax on chain, a fifth of that goes to the referral account or back to the trader as Cashback, and the other 80% is claimed by the keeper and split between the module side and the platform as before. Referrals and Cashback go on after graduation, because the coin never leaves its pool.
+- Trading after graduation: the panel keeps trading straight in the coin's own pool (the route reads "→ Meteora DLMM Pro"), not through a router.
+- Not offered on a DLMM Pro launch: Curve Guard, Gravity Fee, Self-deepening Pool, Founder's Buy, the Deep Pool and LP Farm modules, and The Wall, Bedrock, Farm and Citadel on a SOL pair (they are offered on other pairs). The Council cannot vote a DLMM Pro coin into Deep Pool or LP Farm.
+- Pairs: a launch pool keeps its fees in the pair token, which Meteora's program allows for SOL, USDC and the tokens Meteora has whitelisted with a token badge. A pair without the badge shows as locked in the studio and opens by itself once Meteora creates the badge.
+- Liquidity: it is locked for good in a position held by the platform, and its fees flow through the coin's module. For 30 days from the launch (default, and the longest Meteora's program allows) nobody else can add liquidity or limit orders to the pool; after that it is open to other liquidity providers like any DLMM Pro pool, and they share the pool's fees with the locked position.
+
 ## The life of a coin
 
 1. Launch: one transaction signed by the creator's wallet creates the mint, the curve config and the DBC pool. The coin opens at a $4,000 market cap whatever the pair: the opening cap is converted into the pair token at launch with Jupiter's price, so a coin paired with NVDAx opens worth $4,000 in NVDAx, not "4,000 NVDAx".

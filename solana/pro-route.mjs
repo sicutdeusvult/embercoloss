@@ -41,12 +41,13 @@ const platformKey = async () => (_deps.platform ? _deps.platform() : (await impo
 
 // ---- the price ----------------------------------------------------------------------------------------------------------------------------
 /** The coin's price on its own market, as a DLMM Pro tick (lamports per coin atom): the bonding curve's own price while the coin is on it, its
- *  DAMM v2 pool's after graduation, both read from the chain; a pair that is not SOL is crossed through Jupiter's prices of the pair token and
+ *  DAMM v2 pool's after graduation (a coin launched on DLMM Pro: its launch pool's, before and after), read from the chain; a pair that is not SOL is crossed through Jupiter's prices of the pair token and
  *  of SOL. `fresh` reads the chain again instead of taking what the keeper read a moment ago. Throws when there is no price to be had. */
 export async function marketPrice(l, { fresh = false } = {}) {
   if (_deps.marketPrice) return _deps.marketPrice(l, { fresh });
   const dbc = await import('./dbc.mjs'); const qd = Number(l.quoteDecimals || 9); let inQuote = 0, source = 'curve', graduated = Boolean(l.dammPool || l.graduatedAt);
-  if (!graduated) { const st = await dbc.poolState(l.pool, l.config, { maxAgeMs: fresh ? 0 : 60_000 }); if (st.isMigrated) graduated = true; else inQuote = curvePriceInQuote(st.sqrtPrice, qd); }
+  if (l.engine === 'dlmm') { const st = await dbc.poolState(l.pool, l.config, { maxAgeMs: fresh ? 0 : 60_000 }); inQuote = curvePriceInQuote(st.sqrtPrice, qd); source = 'dlmm'; graduated = false; } /* 🟣 a coin launched on DLMM Pro has one market for life, its launch pool, with the same Q64.64 square-root price: graduated, it has no DAMM v2 pool to ask, and a round would find no price */
+  else if (!graduated) { const st = await dbc.poolState(l.pool, l.config, { maxAgeMs: fresh ? 0 : 60_000 }); if (st.isMigrated) graduated = true; else inQuote = curvePriceInQuote(st.sqrtPrice, qd); }
   if (graduated) { const damm = await import('./damm.mjs'); const dp = await damm.dammPool(l, { refresh: fresh }); if (dp?.state) { inQuote = damm.dammPriceInQuote(dp.state, qd); source = 'damm'; } }
   const sol = l.quoteMint === SOL_MINT ? 1 : null; const [quoteUsd, solUsd] = sol ? [1, 1] : await Promise.all([usdOf(l.quoteMint), usdOf(SOL_MINT)]); const price = sol ? inQuote : crossToSol(inQuote, quoteUsd, solUsd, l.quoteTicker);
   return { tick: tickOfMarket(price), solPerCoin: price, source };

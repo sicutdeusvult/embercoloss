@@ -19,7 +19,7 @@ Ember combines token launches and market discovery with tools for understanding 
 
 Three pieces of hackathon work build on that foundation. **Parity** measures the difference between tokenized stocks and their underlying share prices, with pool depth and price-cap checks. **Basis** compares perpetual markets, order-book execution costs, funding, and modeled liquidation risk. **Lens and Watch** are the server half of the Ember Seeker app: a reading of any Solana token before a buy, and alerts when a watched token moves. Each exposes its calculations, its sources and the reasons that a guard refuses an action.
 
-> **Release status:** Source review package; no real user keys, wallet state, or historical API capture dumps included. Demo data is simulated. In the packaging environment the dependency install, the build, `npm run check`, the three fixture smoke suites and both local demos passed on Node 22; the install, the build, the smoke suites and both demos passed again on Node 24; and the launch engine's tests passed on Meteora's own program binary in a local simulator. Nothing was sent to a network from this package, GitHub's CI runners have not run it yet, and real-chain flows are **not verified** here. See [verification](verification/RELEASE_STATUS.md). Do not use this package with real funds.
+> **Release status:** Source review package; no real user keys, wallet state, or historical API capture dumps included. Demo data is simulated. In the packaging environment the dependency install, the build, `npm run check`, the three fixture smoke suites and both local demos passed on Node 22; the install, the build, the smoke suites and both demos passed again on Node 24; and the launch engine's tests passed on Meteora's own program binary in a local simulator. On GitHub, the first run of the workflow passed its `source` and `build` jobs and failed `launch-engine` on the x86-64 runner, where the simulator's JIT is known to corrupt the process that hosts it; that job now runs on an ARM runner, and its next run is the confirmation. Nothing was sent to a network from this package, and real-chain flows are **not verified** here. See [verification](verification/RELEASE_STATUS.md). Do not use this package with real funds.
 
 ## What is new in this update
 
@@ -170,6 +170,8 @@ flowchart TD
 
 **How it is tested.** `npm run test:dlmm` is 29 tests. The arithmetic ones run anywhere. The others execute every transaction the engine builds (the mint, the pool, the positions, the opening block, swaps, fee claims, the graduation in each of its cases) on Meteora's own dlmm-pro program binary inside LiteSVM, a local Solana simulator. `npm run pro:fixture` and `npm run block0:fixture` fetch the binaries; without them those tests skip themselves and say so.
 
+**Where to run them.** The simulator tests are meant for ARM machines (an Apple Silicon Mac, ARM Linux, the `ubuntu-24.04-arm` runner this repository's CI uses), where LiteSVM interprets the program. On x86-64 it compiles the program with a JIT that leaves the processor's x87 state dirty in the Node process around it. The tests work around the one effect met during development and passed on the Intel machine they were prepared on; on GitHub's x86-64 runner both simulator files aborted with `std::bad_alloc`. Meteora runs its own simulator tests on ARM for the same reason. If a simulator test file dies that way on an x86-64 machine with memory to spare, it is the simulator, not the engine: [the details](docs/dlmm-launch.md#tests).
+
 **Not verified by this package:** nothing was sent to mainnet or devnet from here. The program is in beta, as Meteora's SDK says, and the binary under test is the one Meteora's SDK repository ships for its own tests, not a dump of the deployed program. The source's write-up records the maintainer's first launch on the deployed program (7 December 2026) and says that no coin has graduated on mainnet yet; treat live behavior as the maintainer's to demonstrate.
 
 [Write-up](docs/dlmm-launch.md) · [Economics](solana/dlmm-curve.mjs) · [A launch, start to open](solana/dlmm-launch.mjs) · [State, swaps, fees, graduation](solana/dlmm-engine.mjs) · [Keeper](solana/dlmm-keeper.mjs)
@@ -259,7 +261,7 @@ npm run test:lens
 npm run test:dlmm
 ```
 
-`npm run check` passed here from start to finish, with and without the simulator fixtures; the counts are in the [verification report](verification/RELEASE_STATUS.md). To run the launch engine's simulator tests, fetch the fixtures first (Linux, macOS or WSL):
+`npm run check` passed here from start to finish, with and without the simulator fixtures; the counts are in the [verification report](verification/RELEASE_STATUS.md). The machine was an Intel one; the three suites that start the simulator (`test:pro`, `test:dlmm`, `test:block0`) can abort on other x86-64 machines once the fixtures are in place, and skip themselves without them. To run the launch engine's simulator tests, fetch the fixtures first (Linux or macOS, [preferably on ARM](#launches-on-meteora-dlmm-pro)):
 
 ```bash
 npm run pro:fixture

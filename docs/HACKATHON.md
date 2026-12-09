@@ -45,6 +45,6 @@ If install is not possible, show `npm run tour` instead and state that it is the
 
 ## Next steps
 
-- Repeat the checks in [verification/RELEASE_STATUS.md](../verification/RELEASE_STATUS.md) on your own machine, read the first run of the CI workflow on GitHub, and record both against the commit you submit.
+- Repeat the checks in [verification/RELEASE_STATUS.md](../verification/RELEASE_STATUS.md) on your own machine, read the CI run of that commit on GitHub (the launch-engine job runs on an ARM runner), and record both against the commit you submit.
 - Test wallet flows and configured providers in a separate non-production environment, without copying deployment credentials into the repo. `npm run lens:doctor` is the live check of Lens with your own Coingecko key.
 - Obtain license and third-party artwork review, verify event-specific attribution, and document exact tested release commit.

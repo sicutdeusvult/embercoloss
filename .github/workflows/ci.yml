@@ -59,14 +59,20 @@ jobs:
   launch-engine:
     # The DLMM Pro launch engine, executed on Meteora's own program binary in a local simulator (LiteSVM).
     # The binary and the simulator are not part of this repository: the two fixture steps fetch them into the ignored .cache folder.
-    runs-on: ubuntu-latest
+    #
+    # This job runs on an ARM machine on purpose. On x86-64 the simulator compiles programs with a JIT that corrupts the Node process
+    # hosting it: Meteora's own workflow says so and runs its simulator tests on this runner, and this job's first run, on ubuntu-latest,
+    # ended with std::bad_alloc in both simulator files. On ARM the simulator interprets the program. See docs/dlmm-launch.md, "Tests".
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-      - run: npm ci
+      # No install scripts: these tests use none of the native add-ons, so nothing has to be compiled on the runner.
+      - run: npm ci --ignore-scripts
       - name: Fetch the program fixtures and LiteSVM
         run: |
           npm run pro:fixture

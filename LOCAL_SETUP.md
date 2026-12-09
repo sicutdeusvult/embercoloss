@@ -61,6 +61,8 @@ npm run test:dlmm
 
 The simulator has builds for Linux and macOS only: on Windows use WSL. The simulator tests need about 1.5 GB of free memory (`npm run test:pro` and `npm run test:block0` look at the machine first and say in words when it has less). Nothing in them reaches a network once the fixtures are in place.
 
+Prefer an ARM machine for them: an Apple Silicon Mac, ARM Linux, or the `ubuntu-24.04-arm` runner the CI uses. There the simulator interprets the program. On x86-64 (which includes WSL on most PCs) it uses a JIT that can corrupt the Node process hosting it: the tests passed on the Intel machine they were prepared on and aborted with `std::bad_alloc` on GitHub's x86-64 runner. `docs/dlmm-launch.md`, "Tests", has what is known about it.
+
 ## Troubleshooting
 
 | Problem | Resolution |
@@ -73,6 +75,7 @@ The simulator has builds for Linux and macOS only: on Windows use WSL. The simul
 | Parity/Basis disabled in normal demo | Use `start:fixtures`; the base demo deliberately disables external providers. |
 | Full fixture server fails | Try the source's standalone `parity:fixtures` or `basis:fixtures` commands. Report the first error with Node/npm versions, not credentials. The separate offline tour still works. |
 | DLMM or Block 0 simulator tests are skipped | Run `npm run pro:fixture` and `npm run block0:fixture` on Linux, macOS or WSL, then the test again. |
+| A simulator test file ends with `std::bad_alloc`, or is ended by a signal, on an x86-64 machine | With memory to spare this is the simulator's JIT, not the engine and not memory (the runner of `npm run test:pro` names memory when it sees that line; on a machine with gigabytes free, read it as the JIT). Run the simulator tests on an ARM machine, or read their result in the repository's CI, which runs them on `ubuntu-24.04-arm`. The tests that start no simulator are unaffected, and so is `npm run check` on a machine without the fixtures, where the simulator tests skip themselves. |
 | A pair is locked in the studio of a configured server ("needs Meteora badge") | Expected: a DLMM Pro launch pool keeps its fees in the pair token only for SOL, USDC, or a token Meteora has badged. See `docs/dlmm-launch.md`, "Pair tokens". The sample server does not check badges. |
 | No trader directory | Raw wallet-linked directories were removed. The local app starts without a real directory; directory-backed actions are not a judge requirement. |
 | Real wallet or deployment disabled | Intentional. Do not add a production key to get a demo action to succeed. |

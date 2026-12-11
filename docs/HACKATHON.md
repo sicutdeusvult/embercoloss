@@ -19,9 +19,9 @@ A token chart does not explain the underlying share multiplier, executable liqui
 | Event | Long Tail, CoinGecko API and Superteam | Solana Foundation Perps and Prediction Markets | Long Tail, the track for Seeker apps with Coingecko data |
 | Original contribution start | 1 December 2026 | 2 December 2026 | 1 December 2026 |
 | Problem | Raw token price vs. share value; size and pool eligibility | Entry cost, funding, collateral and liquidation model | What a buyer cannot see in an address: traps, first buyers, holders, exit liquidity; then what changes after the buy |
-| Key integrations | CoinGecko, Solana Token-2022, Jupiter, optional Pyth | Phoenix/Rise, Jupiter Perps, Solana | CoinGecko onchain API, Sign in with Solana message, Expo push |
+| Key integrations | CoinGecko (onchain, real-world-asset and, from 11 December, the megafilter for coins), Solana Token-2022, Jupiter, optional Pyth | Phoenix/Rise, Jupiter Perps, Solana | CoinGecko onchain API and, from 11 December, the megafilter for coins; Sign in with Solana message, Expo push |
 | New math/handlers | `parity-core`, `parity`, `parity-http`, `window` | `basis-core`, `basis`, `basis-order`, `basis-http`, `carry` | `lens`, `watch`, `lens-http`, and the shared `coingecko` client |
-| Application surface | `/parity`, `/parity/window`, `/parity/method` | `/basis`, `/basis/carry`, `/basis/method` | `GET /api/solana/lens`, `/api/solana/watch/*` (the screens are in the Seeker app, which has its own repository) |
+| Application surface | `/parity`, `/parity/movers`, `/parity/window`, `/parity/method` | `/basis`, `/basis/carry`, `/basis/method` | `GET /api/solana/lens`, `/api/solana/lens/feed` (trending, new and, from 11 December, screens), `/api/solana/watch/*` (the screens are in the Seeker app, which has its own repository) |
 | Demo evidence | Original supplied screenshots and synthetic fixture APIs | Original supplied screenshots and synthetic fixture APIs | Synthetic fixture APIs (`npm run lens:fixtures`); no app build in this repository |
 
 Confirm which entry is being submitted and adapt the title to that track. Do not claim a live on-chain demonstration unless you have tested and recorded it separately. The package prep adds docs, guardrails and a local tour; this is not evidence of original hackathon work dates.

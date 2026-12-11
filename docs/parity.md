@@ -6,7 +6,7 @@ cannot judge. It is three things built on one calculation:
 
 | | what it is | where |
 |---|---|---|
-| The desk | a board of every tokenized stock against its share, a page per token, a sizing calculator, a guarded buy, a wallet view | `/parity` |
+| The desk | a board of every tokenized stock against its share, the movers laid over it, a page per token, a sizing calculator, a guarded buy, a wallet view | `/parity` |
 | The Discount Window | a fee module: a coin whose fees buy a basket of stocks for its holders, only while they cost no more than a cap against the share | the launch studio, the coin's page |
 | The agent tools | five tools in the PayBox plugin (1.4): read the board, read a token, size a buy, buy under a cap, read the module | `ember_parity_*` |
 
@@ -38,6 +38,8 @@ No source is credited with another's figure.
 |---|---|
 | the token's onchain price, each pool with what it holds of each side, volume, trades, candles, the token's holders and score | Coingecko API (onchain endpoints) |
 | which tokens track which stock, by issuer; where those tokens trade off Solana | Coingecko API (real-world-asset endpoints) |
+| which tokenized stocks moved the most over a stretch, each one's move, market cap and volume on every venue (the Movers view) | Coingecko API (the megafilter for coins, paid plans) |
+| what the share did over the same stretch, and the gap a mover started from | the desk's own samples of the reference and the gap |
 | a wallet's balances (the My stocks view) | Coingecko API (onchain wallet endpoint, Analyst plan and above) |
 | the list of tokenized stocks and the share's price | Jupiter's stocks directory |
 | a second price of the share (optional) | Pyth, when `PYTH_API_KEY` is set |
@@ -62,11 +64,40 @@ All requests go from the server (`solana/coingecko.mjs`); the browser never sees
 | `GET /onchain/networks/solana/tokens/{address}/info` | holders, their distribution, the token's score, the mint and freeze authorities | the token's page |
 | `GET /onchain/wallets/{address}/balances` with `networks=solana` | a wallet's tokens, 100 a page and up to three pages; an amount Coingecko could not resolve is read from its raw units | My stocks (Analyst plan and above) |
 | `GET /rwas/markets`, `GET /rwas/{id}`, `GET /rwas/{id}/tickers` | the real-world-asset map: the stock a token tracks, the same stock's tokens from other issuers, the venues they trade on | the token's page |
+| `GET /coins/megafilter` with `category=tokenized-stock&asset_platform_id=solana`, `price_change_percentage_duration` with `price_change_percentage_min` or `_max`, `volume_usd_min`, and `order=price_change_percentage_<window>_desc` or `_asc` | the tokenized stocks on Solana that rose the most and fell the most over a window (20 a page, two requests a view), each with its move, market cap and 24 hour volume on every venue, and the count of all that pass (the `total` header) | Movers (paid plans; a Demo key is not asked) |
+| `GET /coins/list` with `include_platform=true` | the Solana mint of a coin id, for a mover the board's own read does not name (one request, kept half a day) | Movers |
+| `GET /coins/categories/list` | the category ids the megafilter takes | `npm run parity:doctor` |
 | `GET /key`, `GET /ping` | the plan, the rate limit, the calls left this month (paid plans; a Demo key is not asked) | How it is made, `npm run parity:doctor` |
 
 The client keeps a token bucket under the plan's limit (240 requests a minute by default on a paid plan), caches by URL, shares
 one request among callers who ask at once, retries 429 and 5xx with backoff, and serves the last good answer marked `stale` when
 Coingecko cannot be reached. The key travels in the header only: never in a URL, a log line, an error or an answer.
+
+## The movers: the megafilter laid over the desk
+
+The board answers where a token stands against its share. It does not answer which tokens moved. Coingecko's megafilter for coins
+(`GET /coins/megafilter`, a paid plan's endpoint, read from its reference page on 11 December 2026) does: it screens every coin Coingecko lists by category and by
+chain, between bounds, in an order. The desk asks it twice for a view: the category `tokenized-stock` on `solana`, up by a
+hundredth of a percent or more over the window in the order of the biggest rise, and down by as much in the order of the biggest
+fall, each with a floor on the 24 hour volume ($10,000 unless the visitor changes it). Every bound and the order are Coingecko's
+own filters, so the count of all that pass is its count, and nothing is sorted or cut here.
+
+Each mover is then laid over the board:
+
+- **Tied to the desk.** The megafilter names a coin by its id, the desk knows a token by its mint. The board's own read
+  (`tokens/multi`) carries each token's coin id; a mover it does not name is looked up in Coingecko's list of coins.
+- **The gap now.** A mover the desk carries shows its gap to the share, its level and the first flag, as on the board.
+- **What the share did.** The desk samples every token's gap with the share's price beside it (the gap history). When those
+  samples reach back over the window, a mover shows the share's own move and the gap it started from. A token that fell 3.8%
+  while its share fell 4.2% did not fall behind: its gap widened by the difference. The record holds 1,440 samples a token, which is one to two
+  days depending on how often the board is asked for, so this shows for one hour and 24 hours and not for 7 or 30 days.
+- **Not on the desk.** A coin Coingecko lists in the category that Jupiter's directory does not carry keeps its place in the
+  order and shows no gap. It is never left out: the order is Coingecko's.
+
+Whose number is whose is on the page: the move, the market cap and the volume on every venue are Coingecko's; the gap, the
+share's move and the depth are the desk's. On a Demo key the megafilter is not asked at all and the view says which plan carries
+it. `PARITY_MOVERS_CATEGORIES` names the categories (ids from `GET /coins/categories/list`); with more than one, the view offers
+them as a choice.
 
 ## Every pool of a token: the pool census
 
@@ -232,6 +263,10 @@ launch is refused, and a window coin that already exists buys nothing and says s
 - `/parity/<symbol or mint>`: one token. Every pool with its own gap, depth and fee, and why a pool is not counted; the size ladder, the history of the gap, hourly
   candles, the latest trades as prices per share, the same share from other issuers, the venues, the flags, and the ticket: a size,
   a cap, the sessions, what it costs, and the guarded buy.
+- `/parity/movers`: the tokenized stocks on Solana that rose the most and fell the most over one hour, 24 hours, 7 days or 30
+  days, side by side: the token's move, its gap to the share now on the same centre line as the board, what the share did and
+  where the gap started when the desk's record reaches back, the volume on every venue and the market cap. A floor on the volume
+  to choose. A mover the desk does not carry is listed without a gap.
 - `/parity/window`: the Discount Window tried on the live board for a basket, a pot and a cap. Nothing is bought.
 - `/parity/mine`: a connected wallet's tokenized stocks, what the pools would pay for them and what the shares are worth.
 - `/parity/method`: how every number is made, and what the desk runs on right now (the price basis as measured, where the
@@ -263,6 +298,7 @@ buyer's address.
 | `GET /parity/asset/<mint or symbol>` | one token in full |
 | `GET /parity/size?asset=&usd=&side=&cap=&sessions=` | what a size costs and what the gate says (`amount=` and `pay_with=` in place of `usd=`) |
 | `POST /parity/buy` | `{ sender, asset, amount, pay_with, cap_bps, slippage_bps, sessions }`: the unsigned swap, or `409` with the reasons |
+| `GET /parity/movers?window=&min_volume=&category=` | the movers, both ways: `{ up: { total, rows }, down: { total, rows }, counts, session, gaps }`, a row with Coingecko's move, market cap and volume and the desk's `desk` (gap, level, depth, `then`, `gapChangeBps`, `shareMovePct`) or `null`; `{ available: false, code, reason }` on a key the megafilter is not open to. `window`: `1h`, `24h`, `7d`, `14d`, `30d`; `min_volume`: `0`, `10000`, `100000`, `1000000` |
 | `GET /parity/wallet/<address>` | the wallet's tokenized stocks at the market and at par |
 | `GET /parity/window?assets=&pot=&cap=&sessions=` | a Discount Window round simulated on the live board |
 | `GET /parity/window/<pool or mint>` | a Discount Window coin: its cap, its rounds with their fills, and what a round would decide now |
@@ -283,13 +319,15 @@ buyer's address.
 | `PARITY_POOLS_PER_TOKEN`, `PARITY_POOLS_SEC` | 5, 60 | the deepest pools counted per token, and how long their figures are fresh |
 | `PARITY_CENSUS_STEP`, `PARITY_CENSUS_HOURS` | 8, 6 | how many tokens' pool lists are read per board, and how long a list is kept |
 | `PARITY_QUOTE_MINTS` | none | more mints a pool may stand against and still count, beside SOL, USDC, USDT, PYUSD, USD1, USDG, USDS and JupUSD |
+| `PARITY_MOVERS_CATEGORIES` | `tokenized-stock` | the Coingecko categories the movers are read from, comma separated, the first one by default |
+| `PARITY_MOVERS_SEC` | 120 | how long a page of movers is fresh |
 | `PARITY_HOLIDAYS`, `PARITY_EARLY_CLOSES` | the NYSE calendar | comma lists of dates that replace the built-in calendar |
 | `EMBER_WINDOW` | off | `1` opens the Discount Window for launches and switches its gate on |
 | `EMBER_WINDOW_SLIPPAGE_BPS` | 50 | the most slippage a window buy asks for; the room under the cap can only shrink it |
 | `EMBER_WINDOW_LOG` | 100 | rounds kept per coin |
 
 With `COINGECKO_API_PLAN=demo` the defaults are 30 tokens, prices every 60 seconds, pools every 120 seconds (3 a token, 30 a
-refresh), 2 lists a board kept 24 hours, and no sampling. `npm run parity:env` adds these names to `.env.example` (names and
+refresh), 2 lists a board kept 24 hours, no sampling, and no movers (the megafilter is a paid plan's endpoint). `npm run parity:env` adds these names to `.env.example` (names and
 comments, no value).
 
 ## Running it
@@ -300,8 +338,10 @@ comments, no value).
 - **The doctor.** `npm run parity:doctor` calls Coingecko, the stocks directory, the chain and Pyth through the server's own code
   and prints PASS, WARN or FAIL for each: the key and the plan, the board, the pool census, the price basis, the multipliers,
   the references, a cross-check against Jupiter's own per-share prices, the three pool endpoints read raw (what each really
-  sends, field by field), one token in full, a size, a Jupiter quote held to a cap, the module. It names every token that is
-  priced from a pool the desk does not count. It spends about thirty requests and never prints the key.
+  sends, field by field), one token in full, a size, a Jupiter quote held to a cap, the module, and the movers (that the category
+  is one Coingecko lists, and that what the megafilter sent is what was asked for: the side of zero, the order, the floor on the
+  volume, the count). It names every token that is priced from a pool the desk does not count. It spends about thirty-five
+  requests and never prints the key.
 - **Without a key, on test fixtures.** `npm run parity:fixtures` starts a demo server whose Coingecko and stocks directory are a
   local test upstream. Every page works and says "Test fixtures, not market data".
 - **Tests.** `npm run test:parity` (the arithmetic, the client, the desk, the module with a real basket round, the doctor, the
@@ -314,14 +354,16 @@ Verified here, offline: every formula against hand-worked cases; the multiplier 
 program's own layout; the client's budget, cache, retries and key hygiene; the desk end to end on fixtures in Coingecko's shapes
 (the shapes follow Coingecko's TypeScript SDK field for field, and each fixture endpoint sends only what its reference page says
 the real one sends: one pool per token, no fee or trade time where there is none); the pool census, its bounds and its failures;
-the guarded buy's refusals; a real Stock Basket round with a window
+the guarded buy's refusals; the movers on a megafilter that keeps the rules of its reference page (inclusive bounds in dollars, a
+change bound with its window, twenty a page, the count in a header), with the share's move from the desk's own samples; a real Stock Basket round with a window
 (open slices bought through the guarded swap, closed ones left in the pot, the log written); the routes over HTTP; the plugin's
 tools over stdio.
 
 Not verified here: a request to the live Coingecko API, to Jupiter or to a Solana RPC (the build machine could reach none of them),
 and a Discount Window round on chain. `npm run parity:doctor` is the live check of everything the desk reads, and it is the first
 thing to run with a key: its "shapes" line says, for each of the three pool endpoints, whether the live API sends what the desk
-was written to. The module's first live round is best watched on a coin with a small pot.
+was written to, and its "categories" and "movers" lines say the same for the megafilter, which was written from its reference
+page on 11 December 2026 and has not been called from here. The module's first live round is best watched on a coin with a small pot.
 
 ## Known limits
 
@@ -337,6 +379,11 @@ was written to. The module's first live round is best watched on a coin with a s
 - A pool counts only against SOL or a listed dollar stablecoin. A token whose real market stands against another token shows as
   not buyable until its mint is added to `PARITY_QUOTE_MINTS`.
 - The gap history starts when the server first samples the board; there is no history from before.
+- The movers are ordered by Coingecko's change of the coin across every venue it tracks, which is not the change in Solana's pools
+  alone. The share's own move beside it needs the desk's record to reach back over the window: one to two days, so not for 7 or
+  30 days, and not for a token the desk has carried for less than the window.
+- A mover is on the desk only if it is among the board's tokens (`PARITY_MAX_ASSETS`, the busiest first). The megafilter needs a
+  paid Coingecko plan; on a Demo key the view is off and says so.
 - The sentences that carry numbers (the reasons of the gate) are written by the server in English. Their short names are
   translated.
 - Tokens are listed as Jupiter's directory lists them. A token it does not carry is not on the desk, and a Discount Window cannot

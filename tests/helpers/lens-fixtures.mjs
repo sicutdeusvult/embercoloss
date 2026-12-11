@@ -8,6 +8,7 @@
 // key or program address derived from a label, so no token or wallet that exists is ever shown with a made-up figure.
 import { createHash } from 'node:crypto';
 import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { megafilterAnswer, megafilterCoinOf } from './megafilter-fixture.mjs';
 
 export const NOW = 1_796_414_400; // 2026-12-04T20:00:00Z
 export const KEY = 'CG-testkeytestkeytestkey0000'; // not a key: a made-up string the fake upstream asks for, which the tests then look for in every log and answer to show a real one would not be printed
@@ -37,7 +38,7 @@ export const UNIVERSE = [
     info: { honeypot: false, mint: 'no', freeze: 'no', score: 31.2, details: { pool: 40, transaction: 35, creation: 20, info: 30, holders: 31 }, holders: 1840, dev: 'RUGGY-dev', devPct: 12.4 },
     holders: holdersOf('RUGGY', [['pda:RUGGY-pool', 18], ['dev', 12.4, null, [900, 14_000]], ['b1', 7.5, null, [0, 9000]], ['b2', 6.9], ['b3', 5.1], ['w1', 2.2], ['w2', 1.9], ['w3', 1.6], ['w5', 1.4], ['w6', 1.2], ['w7', 1.1], ['w8', 0.9]]),
     first: bundle('RUGGY'), liq: [['remove', 3000, 21_000, 'RUGGY-dev'], ['add', 5 * 3600, 60_000, 'RUGGY-dev']], chain: { program: 'spl' } },
-  { sym: 'SOLID', name: 'Solid Coin', decimals: 9, supply: 500_000_000, price: 0.17, cg: 'solid-coin', verified: true,
+  { sym: 'SOLID', name: 'Solid Coin', decimals: 9, supply: 500_000_000, price: 0.17, cg: 'solid-coin', verified: true, coin: { mc: 76_500_000, fdv: 85_000_000, vol: 3_280_000, ch: { '1h': 0.2, '24h': 2.1, '7d': 4.4, '14d': 6, '30d': 12, '200d': 80, '1y': 140 }, cats: ['decentralized-finance-defi'], rank: 420 },
     pools: [{ key: 'SOLID-clmm', dex: 'raydium-clmm', usd: [1_300_000, 1_200_000], other: USDC, openedAgo: 400 * 86_400, lastAgo: 4, vol24: 2_400_000, buy1h: 52_000, sell1h: 49_000, change24: 2.1, locked: null, fee: 0.25 },
       { key: 'SOLID-orca', dex: 'orca', usd: [600_000, 600_000], other: WSOL, openedAgo: 380 * 86_400, lastAgo: 30, vol24: 700_000, buy1h: 9000, sell1h: 11_000, change24: 2.0, locked: null, fee: 0.3 },
       { key: 'SOLID-dlmm', dex: 'meteora-dlmm', usd: [260_000, 240_000], other: USDC, openedAgo: 200 * 86_400, lastAgo: 90, vol24: 180_000, buy1h: 2000, sell1h: 2500, change24: 2.2, locked: null, fee: 0.1 }],
@@ -75,7 +76,33 @@ export const UNIVERSE = [
     pools: [{ address: 'DemoPool000000000000000000000000000000000092', key: 'ZERO-pool', dex: 'meteora-dbc', usd: [1900, 3400], other: WSOL, openedAgo: 4 * 3600, lastAgo: 20, vol24: 21_400, buy1h: 2600, sell1h: 1900, change24: 46, locked: null, fee: 2, launchpad: { graduation_percentage: 34.2, completed: false, completed_at: null, migrated_destination_pool_address: null } }],
     info: { honeypot: false, mint: 'no', freeze: 'no', score: 38, details: null, holders: 264, dev: null, devPct: null },
     holders: holdersOf('ZERO', [['pda:ZERO-curve', 61.2], ['raw:Bund1eDemoWa11etAxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 0.63], ['w1', 0.58], ['w2', 0.51], ['w3', 0.44], ['w4', 0.4], ['w5', 0.37]]), first: [], liq: [], chain: { program: 'spl' } },
+  /* 🧲 coins Coingecko lists (each has a coin id), for the megafilter: what a screen finds. `coin` holds the figures that endpoint answers with and filters on: the market cap, the FDV,
+     the 24-hour volume on every venue, the price change by window, the categories, the rank. Their pools trade little on purpose (these trade on exchanges too), so the feeds above keep their order */
+  { sym: 'RUNR', name: 'Runner Token', decimals: 6, supply: 1_000_000_000, price: 0.0084, cg: 'runner-token', verified: true, coin: { mc: 8_400_000, fdv: 8_400_000, vol: 2_100_000, ch: { '1h': 6.2, '24h': 41, '7d': 95, '14d': 120, '30d': 160, '200d': 400, '1y': null }, cats: ['solana-meme-coins'], rank: 1450 },
+    pools: [{ key: 'RUNR-pool', dex: 'raydium-clmm', usd: [140_000, 150_000], other: USDC, openedAgo: 90 * 86_400, lastAgo: 8, vol24: 9000, buy1h: 700, sell1h: 300, change24: 41, locked: null, fee: 0.25 }],
+    info: { honeypot: false, mint: 'no', freeze: 'no', score: 72, details: null, holders: 8100, dev: null, devPct: null }, holders: holdersOf('RUNR', [['pda:RUNR-pool', 12], ['w1', 3], ['w2', 2.5], ['w3', 2], ['w4', 1.5]]), first: [], liq: [], chain: { program: 'spl' } },
+  { sym: 'DIPY', name: 'Dipper', decimals: 6, supply: 1_000_000_000, price: 0.012, cg: 'dipper', verified: true, coin: { mc: 12_000_000, fdv: 12_000_000, vol: 900_000, ch: { '1h': -0.8, '24h': -9, '7d': -38, '14d': -44, '30d': -55, '200d': -70, '1y': -81 }, cats: ['solana-meme-coins'], rank: 1210 },
+    pools: [{ key: 'DIPY-pool', dex: 'orca', usd: [210_000, 190_000], other: WSOL, openedAgo: 300 * 86_400, lastAgo: 25, vol24: 7000, buy1h: 200, sell1h: 500, change24: -9, locked: null, fee: 0.3 }],
+    info: { honeypot: false, mint: 'no', freeze: 'no', score: 66, details: null, holders: 15_300, dev: null, devPct: null }, holders: holdersOf('DIPY', [['pda:DIPY-pool', 10], ['w1', 4], ['w2', 3], ['w3', 2], ['w4', 1]]), first: [], liq: [], chain: { program: 'spl' } },
+  { sym: 'TINY', name: 'Tiny Cap', decimals: 6, supply: 100_000_000, price: 0.0042, cg: 'tiny-cap', verified: false, coin: { mc: 420_000, fdv: 420_000, vol: 80_000, ch: { '1h': 0.4, '24h': 3, '7d': 11, '14d': 9, '30d': -4, '200d': null, '1y': null }, cats: ['solana-meme-coins', 'depin'], rank: 4120 },
+    pools: [{ key: 'TINY-pool', dex: 'meteora-dlmm', usd: [31_000, 29_000], other: USDC, openedAgo: 60 * 86_400, lastAgo: 300, vol24: 2500, buy1h: 90, sell1h: 60, change24: 3, locked: null, fee: 0.2 }],
+    info: { honeypot: false, mint: 'no', freeze: 'no', score: 48, details: null, holders: 940, dev: null, devPct: null }, holders: holdersOf('TINY', [['pda:TINY-pool', 14], ['w1', 6], ['w2', 4], ['w3', 3]]), first: [], liq: [], chain: { program: 'spl' } },
+  { sym: 'LOCK', name: 'Lockup Labs', decimals: 6, supply: 1_000_000_000, price: 0.06, cg: 'lockup-labs', verified: true, coin: { mc: 9_000_000, fdv: 60_000_000, vol: 400_000, ch: { '1h': -0.1, '24h': -2, '7d': -6, '14d': -3, '30d': 8, '200d': 30, '1y': null }, cats: ['depin'], rank: 1390 },
+    pools: [{ key: 'LOCK-pool', dex: 'raydium-clmm', usd: [260_000, 240_000], other: USDC, openedAgo: 150 * 86_400, lastAgo: 40, vol24: 6000, buy1h: 300, sell1h: 280, change24: -2, locked: null, fee: 0.25 }],
+    info: { honeypot: false, mint: 'no', freeze: 'no', score: 70, details: null, holders: 6200, dev: null, devPct: null }, holders: holdersOf('LOCK', [['pda:LOCK-vest', 55, 'Team vesting (Streamflow)'], ['pda:LOCK-pool', 8], ['w1', 3], ['w2', 2], ['w3', 1]]), first: [], liq: [], chain: { program: 'spl' } },
+  /* listed a moment ago: the megafilter knows it and the list of coins does not yet (`unlisted`), so its mint is read from the coin itself */
+  { sym: 'NEWL', name: 'New Listing', decimals: 6, supply: 1_000_000_000, price: 0.0031, cg: 'new-listing', verified: false, unlisted: true, coin: { mc: 3_100_000, fdv: 3_100_000, vol: 650_000, ch: { '1h': 9.5, '24h': 22, '7d': null, '14d': null, '30d': null, '200d': null, '1y': null }, cats: ['solana-meme-coins'], rank: null },
+    pools: [{ key: 'NEWL-pool', dex: 'pumpswap', usd: [95_000, 90_000], other: WSOL, openedAgo: 20 * 86_400, lastAgo: 15, vol24: 8000, buy1h: 600, sell1h: 400, change24: 22, locked: 100, fee: 0.3 }],
+    info: { honeypot: false, mint: 'no', freeze: 'no', score: 52, details: null, holders: 2100, dev: 'NEWL-dev', devPct: 2 }, holders: holdersOf('NEWL', [['pda:NEWL-pool', 19], ['dev', 2], ['w1', 2], ['w2', 1.5], ['w3', 1]]), first: [], liq: [], chain: { program: 'spl' } },
 ];
+/** Coins the megafilter knows that are no token of the universe above: one on no chain at all, one on another chain, and one on Solana that no pool trades (Coingecko's onchain data has nothing for it). */
+export const OTHER_COINS = [
+  { cg: 'bitcoin', sym: 'BTC', name: 'Bitcoin', price: 63_035, platform: '', mint: '', coin: { mc: 1_270_000_000_000, fdv: 1_320_000_000_000, vol: 31_300_000_000, ch: { '1h': 0.1, '24h': 1.2, '7d': 3, '14d': 4, '30d': 9, '200d': 20, '1y': 60 }, cats: ['layer-1'], rank: 1 } },
+  { cg: 'ether-thing', sym: 'ETHG', name: 'Ether Thing', price: 2.5, platform: 'ethereum', mint: '0x00000000000000000000000000000000000000e7', coin: { mc: 5_000_000, fdv: 5_000_000, vol: 700_000, ch: { '1h': 1, '24h': 30, '7d': 60, '14d': 70, '30d': 90, '200d': null, '1y': null }, cats: ['meme-token'], rank: 2000 } },
+  { cg: 'ghost-listing', sym: 'GHST', name: 'Ghost Listing', price: 0.5, platform: 'solana', mint: null, coin: { mc: 6_000_000, fdv: 6_000_000, vol: 300_000, ch: { '1h': 0.3, '24h': 18, '7d': 33, '14d': 20, '30d': 10, '200d': null, '1y': null }, cats: ['solana-meme-coins'], rank: 1800 } },
+];
+OTHER_COINS[2].mint = addr('ghost-listing');
+export const CATEGORIES = [['solana-meme-coins', 'Solana Meme'], ['depin', 'DePIN'], ['decentralized-finance-defi', 'Decentralized Finance (DeFi)'], ['meme-token', 'Meme'], ['layer-1', 'Layer 1 (L1)'], ['tokenized-stock', 'Tokenized Stock'], ['pump-fun', 'Pump.fun Ecosystem'], ['ai-agents', 'AI Agents'], ['base-meme-coins', 'Base Meme']];
 for (const u of UNIVERSE) { u.mint = u.mintIs || addr(u.key || u.sym); u.id = u.key || u.sym; for (const p of u.pools) p.address ||= pda(p.key); }
 export const MINTS = Object.fromEntries(UNIVERSE.map(u => [u.id, u.mint]));
 export const POOLS = Object.fromEntries(UNIVERSE.flatMap(u => u.pools.map(p => [p.key, p.address])));
@@ -123,6 +150,9 @@ export function upstream({ now = () => NOW, universe = UNIVERSE, fail = null, ca
     const u = new URL(url); const p = u.pathname.replace(/^\/api\/v3/, ''); const q = u.searchParams; const t = now(); calls.push({ path: p, query: u.search, headers: init.headers || {} });
     const f = fail?.(p, u); if (f) return f; const ok = body => ({ status: 200, body }); let m;
     if (p === '/ping') return ok({ gecko_says: '(V3) To the Moon!' });
+    if (p === '/coins/megafilter') return megafilter(universe, q, t);
+    if (p === '/coins/list') { const withPlatform = q.get('include_platform') === 'true'; return ok([...universe.filter(x => x.cg && !x.unlisted).map(x => ({ id: x.cg, symbol: x.sym.toLowerCase(), name: x.name, ...(withPlatform ? { platforms: { solana: x.mint } } : {}) })), ...OTHER_COINS.map(c => ({ id: c.cg, symbol: c.sym.toLowerCase(), name: c.name, ...(withPlatform ? { platforms: c.platform ? { [c.platform]: c.mint } : {} } : {}) }))]); }
+    if (p === '/coins/categories/list') return ok(CATEGORIES.map(([category_id, name]) => ({ category_id, name })));
     if (p === '/key') return ok({ plan: 'Analyst', rate_limit_request_per_minute: 500, monthly_call_credit: 500_000, current_total_monthly_calls: 2100, current_remaining_monthly_calls: 497_900 });
     if ((m = /^\/coins\/([^/]+)$/.exec(p))) { const x = universe.find(z => z.cg === m[1]); if (x) return ok({ id: x.cg, symbol: x.sym.toLowerCase(), name: x.name, platforms: { solana: x.mint } }); if (m[1] === 'bitcoin') return ok({ id: 'bitcoin', symbol: 'btc', name: 'Bitcoin', platforms: { '': '' } }); return { status: 404, body: { error: 'coin not found' } }; }
     if ((m = /^\/onchain\/networks\/solana\/tokens\/multi\/(.+)$/.exec(p))) {
@@ -160,5 +190,7 @@ export function upstream({ now = () => NOW, universe = UNIVERSE, fail = null, ca
   };
 }
 const round2 = v => Math.round(v * 100) / 100;
+const megafilter = (universe, q, t) => megafilterAnswer([...universe.filter(x => x.cg && x.coin).map(x => megafilterCoinOf({ id: x.cg, symbol: x.sym, name: x.name, image: `https://static.example/${x.id}.png`, price: priceOf(x, t), supply: x.supply, platform: 'solana', coin: x.coin }, t)),
+  ...OTHER_COINS.map(x => megafilterCoinOf({ id: x.cg, symbol: x.sym, name: x.name, image: `https://static.example/${x.cg}.png`, price: x.price, supply: x.coin.fdv / x.price, platform: x.platform, coin: x.coin }, t))], q);
 /** A fetch() over the fake upstream, in the shape the Coingecko client calls it. */
-export function fakeFetch(opts = {}) { const answer = upstream(opts); return async (url, init) => { const r = answer(String(url), init || {}); const text = typeof r.body === 'string' ? r.body : JSON.stringify(r.body); return { ok: r.status >= 200 && r.status < 300, status: r.status, statusText: String(r.status), headers: { get: () => null }, text: async () => text, json: async () => JSON.parse(text) }; }; }
+export function fakeFetch(opts = {}) { const answer = upstream(opts); return async (url, init) => { const r = answer(String(url), init || {}); const text = typeof r.body === 'string' ? r.body : JSON.stringify(r.body); const headers = Object.fromEntries(Object.entries(r.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v)])); return { ok: r.status >= 200 && r.status < 300, status: r.status, statusText: String(r.status), headers: { get: name => headers[String(name).toLowerCase()] ?? null }, text: async () => text, json: async () => JSON.parse(text) }; }; }

@@ -28,6 +28,9 @@ refuses to buy what it cannot judge.
   the cap becomes the slippage the chain enforces.
 - **The Discount Window**: a new Ember fee module. A coin's fees buy a basket of tokenized stocks for its holders every hour, but
   only the stocks that cost no more than a cap against their shares. Every round publishes what it saw and why it bought or waited.
+- **The movers** (`/parity/movers`): the tokenized stocks on Solana that rose the most and fell the most over an hour, a day, a
+  week or a month, from Coingecko's megafilter for coins, each with its gap to the share now and, when the desk's own record
+  reaches back, what the share itself did over the same stretch.
 - **Five agent tools** in Ember's PayBox plugin (`ember_parity_*`), so an agent can read the desk and propose a guarded buy.
 
 Live: https://embercurve.fun/parity · Full write-up: [docs/parity.md](docs/parity.md)
@@ -51,7 +54,7 @@ studio, and see `/t/DemoMint000000000000000000000000000000000088` for a Discount
 
 Without a key the desk says that it is off and shows nothing. To see every screen without a key, `npm run parity:fixtures` starts
 the same server on a local test upstream; each page then says "Test fixtures, not market data". The checks: `npm run test:parity`
-(73 tests) and `npm run parity:smoke` (14 checks over HTTP), both offline.
+(82 tests) and `npm run parity:smoke` (15 checks over HTTP), both offline.
 
 ### How Coingecko API is used
 
@@ -67,6 +70,8 @@ Coingecko's data is the market side of every number on the desk. The server read
 | `/onchain/networks/solana/tokens/{address}/info` | holders, distribution, the token's score, mint and freeze authorities |
 | `/rwas/markets`, `/rwas/{id}`, `/rwas/{id}/tickers` | which stock a token tracks, the same stock from other issuers, the venues it trades on |
 | `/onchain/wallets/{address}/balances` | a wallet's tokenized stocks, at the market and at the shares' prices |
+| `/coins/megafilter` with `category=tokenized-stock&asset_platform_id=solana`, a bound on the price change over a window, `volume_usd_min` and `order=price_change_percentage_<window>_desc` or `_asc` | the Movers view: the tokenized stocks on Solana that rose the most and fell the most over the window, with each one's market cap and volume on every venue and the count of all that pass; the desk lays its gap to the share over each (paid plans) |
+| `/coins/list` with `include_platform=true`, `/coins/categories/list` | the Solana mint of a mover's coin id when the board's own read does not name it; the category ids the megafilter takes |
 | `/key`, `/ping` | the plan and the calls left, on the "How it is made" view and in the doctor |
 
 The share's price is not Coingecko's: it comes from Jupiter's stocks directory (Pyth as a cross-check with a Pyth key), and the
@@ -92,6 +97,8 @@ New files: `solana/coingecko.mjs`, `solana/parity-core.mjs`, `solana/parity.mjs`
 `src/pages/ParityPage.tsx`, `src/components/Parity.tsx`, `ParityAsset.tsx`, `ParityWindow.tsx`, `WindowStudio.tsx`,
 `src/lib/parity.ts`, `src/styles/parity.css`, `scripts/parity-doctor.mjs`, `scripts/parity-smoke.mjs`, `scripts/parity-env.mjs`,
 `tests/parity*.test.mjs`, `tests/coingecko.test.mjs`, `tests/window.test.mjs`, `tests/helpers/parity-*.mjs`, `docs/parity.md`.
+Added on 11 December, when Coingecko's megafilter for coins could be read in its reference: `src/components/ParityMovers.tsx`
+and the movers in the files above.
 
 Changes to existing files, each small: the route mount in `server.mjs`; the module in `solana/modes.mjs`, `policy.mjs`,
 `partners.mjs`, the launch in `dbc.mjs` and the gate's hook in the Stock Basket round (`solana/basket.mjs`); the Parity tab, the
@@ -113,6 +120,9 @@ studio's module and the coin page's card in `src/`; five tools in `paybox-plugin
 - The gate fails closed. Without a fresh reference, a known multiplier, a recent trade, real depth and pools that agree, nothing
   is bought, and the page says which of them is missing. The Discount Window carries its pot instead of buying blind.
 - The cap is held where it matters: on Jupiter's quote and then on chain, as the swap's own minimum.
+- The movers keep each source to its own figure. The order, the move, the market cap and the volume are Coingecko's (its change
+  of the coin across every venue, not Solana's pools alone); the gap beside them is the desk's, and the share's own move is shown
+  only when the desk's samples reach back over the window. A coin the desk does not carry is listed without a gap, never dropped.
 - Not verified from the build machine: a live call to Coingecko, Jupiter or an RPC, and a Discount Window round on chain.
   `npm run parity:doctor` is that check, and [docs/parity.md](docs/parity.md) lists the known limits.
 
@@ -352,7 +362,7 @@ The rule of every launch, against bundled launches. Block 0 is the block a coin 
 
 ## Lens and Watch for the Seeker app (unreleased)
 
-The server half of two features of the Ember Seeker app, which has its own repository. **Lens** reads any Solana token before a buy: `GET /api/solana/lens?q=<a mint, a pool, a link, a Solana Pay request, a ticker>` answers a verdict in words with the findings behind it, each with its source; who bought in the token's first block, its first ten blocks and its first minute, and whether they still hold; the largest holders named for what they are; and liquidity in and out. **Watch** follows the tokens a wallet chooses (signing in is one signed message, no transaction), checks them once a minute and pushes an alert through Expo's push service when a price, the liquidity or a top holder moves. Both read Coingecko's onchain API with this server's `COINGECKO_API_KEY`, so the phone holds no key, and nothing else needs setting. They share one file with Parity, the Coingecko client (`solana/coingecko.mjs`), which grew for them; what Parity reads is unchanged. `npm run test:lens` and `npm run lens:smoke` run offline on fixtures; `npm run lens:doctor` is the live check with your key and has not been run from here. Write-up, thresholds, settings and limits: [docs/lens.md](docs/lens.md).
+The server half of two features of the Ember Seeker app, which has its own repository. **Lens** reads any Solana token before a buy: `GET /api/solana/lens?q=<a mint, a pool, a link, a Solana Pay request, a ticker>` answers a verdict in words with the findings behind it, each with its source; who bought in the token's first block, its first ten blocks and its first minute, and whether they still hold; the largest holders named for what they are; and liquidity in and out. **Watch** follows the tokens a wallet chooses (signing in is one signed message, no transaction), checks them once a minute and pushes an alert through Expo's push service when a price, the liquidity or a top holder moves. Both read Coingecko's onchain API with this server's `COINGECKO_API_KEY`, so the phone holds no key, and nothing else needs setting. A third feed beside Trending and New, **Screens** (`GET /api/solana/lens/feed?kind=screen`), lists the tokens on Solana that pass a filter through Coingecko's megafilter for coins: seven screens on offer (runners, dips that still trade, small caps, low float and others) or bounds of one's own, each row tied to its mint and to the dollars in its pools so it opens in Lens like any other. They share one file with Parity, the Coingecko client (`solana/coingecko.mjs`), which grew for them. `npm run test:lens` and `npm run lens:smoke` run offline on fixtures; `npm run lens:doctor` is the live check with your key and has not been run from here. Write-up, thresholds, settings and limits: [docs/lens.md](docs/lens.md).
 
 ## Live deployment
 

@@ -3,7 +3,8 @@
 // through the SAME code the server runs (solana/coingecko.mjs, solana/lens.mjs), so a field Coingecko names differently than the code
 // expects, or an endpoint the key's plan does not open, shows up here as a FAIL with its name and not on a phone as a missing card.
 // It also checks the two things the code takes on trust from Coingecko's reference pages: that a trade's block number is its Solana
-// slot, and that the range endpoint reaches a token's first minute. Nothing is bought, built or signed; about forty requests.
+// slot, and that the range endpoint reaches a token's first minute. It also walks the screener: Coingecko's megafilter for coins held
+// to Solana, with bounds whose effect can be checked in the answer. Nothing is bought, built or signed; about forty-five requests.
 //
 //   npm run lens:doctor                          the checks, in words: on BONK, and on a Solana pool opened in the last two hours
 //   npm run lens:doctor -- --token <mint|link>   the per-token checks on another token
@@ -69,6 +70,23 @@ else await check('first', async () => { try { const r = await CG.tokenTradesRang
     if (!s) return { fail: `${young.symbol} opened ${when(young.createdAt)} UTC and Coingecko's range endpoint holds no trade from its first two minutes: Lens could not say who got in first on a new token.` };
     const text = `${young.symbol} (opened ${when(young.createdAt)} UTC): ${r.trades.length} trade(s) in its first two minutes${r.complete ? '' : `, more than the ${r.pages} pages read`} · sent ${r.order === 'desc' ? 'newest first' : r.order === 'asc' ? 'oldest first' : 'in one block'} · the first ${s.secondsAfterOpen} s after the pool opened · first block: ${s.rings.block.wallets} wallet(s), ${s.rings.block.buys} buy(s)`;
     return s.secondsAfterOpen > 60 ? { warn: `${text}. The first trade Coingecko holds is over a minute after the pool opened: its earliest trades may be missing.` } : text; } catch (e) { throw new Error(`${e.message}.${planHint(e)}`); } });
+
+// ---- the screener: Coingecko's megafilter for coins, held to Solana (a paid plan's endpoint: Analyst and above)
+if (cfg.plan === 'demo') note('SKIP', 'megafilter', 'a Demo key: the megafilter is for paid plans (Analyst and above), so the app\'s screens answer 403 with that reason. Trending and New are not touched.');
+else {
+  const mf = await check('megafilter', async () => { try {
+    const f = { platform: CG.NETWORK, marketCapMin: 1_000_000, volumeMin: 250_000, order: 'volume_desc', changes: ['1h', '24h', '7d', '30d'] }; const r = await CG.coinsMegafilter(f, { ttlMs: 0 });
+    if (!r.coins.length) return { fail: 'no coin on Solana with a market cap of $1 million and $250,000 traded came back: the bounds were not read as the reference page says they are' };
+    const out = r.coins.filter(c => !(c.marketCapUsd >= f.marketCapMin) || !(c.volume24hUsd >= f.volumeMin)); if (out.length) return { fail: `${out.length} of the ${r.coins.length} coins are outside the bounds that were sent (${out[0].symbol}: market cap $${n(Math.round(out[0].marketCapUsd || 0))}, $${n(Math.round(out[0].volume24hUsd || 0))} traded): the filters' names are not what Coingecko reads` };
+    const sorted = r.coins.every((c, i) => !i || (r.coins[i - 1].volume24hUsd ?? 0) >= (c.volume24hUsd ?? 0)); const c = r.coins[0]; const carried = ['1h', '24h', '7d', '30d'].filter(d => c.changePct[d] !== undefined);
+    const text = `${r.total === null ? `${r.coins.length} coins on the first page` : `${n(r.total)} coins on Solana pass (market cap $1M or more, $250K or more traded)`} · the most traded: ${c.symbol} ($${n(Math.round(c.volume24hUsd || 0))}) · its change over ${carried.join(', ') || 'no window'} came with it`;
+    const warns = [r.total === null ? 'Coingecko sent no `total` header, so the app pages on by whether a page came back full' : '', sorted ? '' : 'the rows did not come in the order asked for (the most traded first)', carried.length < 4 ? `the change over ${['1h', '24h', '7d', '30d'].filter(d => !carried.includes(d)).join(', ')} did not come` : ''].filter(Boolean);
+    return warns.length ? { warn: `${text}. ${warns.join('; ')}.`, data: r.coins } : { text, data: r.coins }; } catch (e) { throw new Error(`${e.message}.${planHint(e)}`); } });
+  if (mf?.data) await check('coin ids', async () => { const m = await CG.coinSolanaMints(); const found = mf.data.filter(c => m.byId.get(c.id)); const text = `${n(m.byId.size)} coins on coingecko.com have a token on Solana · ${found.length} of the ${mf.data.length} screened coins are among them`;
+    return found.length < mf.data.length ? { warn: `${text}. The others are read one by one, a request each: ${mf.data.filter(c => !m.byId.get(c.id)).slice(0, 4).map(c => c.id).join(', ')}` } : text; });
+  await check('screen', async () => { const v = await L.lensScreen({ preset: 'small' }, {}); const text = `"${v.title}" (${v.words.join('; ')}): ${v.rows.length} row(s)${v.total === null ? '' : ` of ${n(v.total)}`}${v.rows[0] ? `, the first ${v.rows[0].symbol} with $${n(Math.round(v.rows[0].liquidityUsd || 0))} in its pools` : ''} · left out: ${v.leftOut.noMint} with no mint, ${v.leftOut.noPool} with no pool, ${v.leftOut.thin} with less than $${n(v.liqMinUsd)} in its pools on Solana`;
+    if (!v.rows.length) return { warn: `${text}. Nothing passes this screen right now.` }; return v.gaps.length ? { warn: `${text}. ${v.gaps.join(' ')}` } : text; });
+}
 
 // ---- the whole reading, as the phone gets it
 const reading = async (what, q) => check(what, async () => { const v = await L.lens(q, {}); if (v.candidates) return { fail: 'a name several tokens share' }; const c = v.verdict.counts; const text = `${v.token.symbol}: "${v.verdict.headline}" · ${c.bad} red, ${c.warn} to weigh, ${c.good} clean · who got in first: ${v.first.status}${v.first.status === 'ok' ? ` (${v.first.rings.block.wallets} wallet(s) in the first ${v.first.unit})` : ''} · sources: ${v.sources.map(s => s.name).join(', ')}`; return v.gaps.length ? { warn: `${text}. Not read: ${v.gaps.join(' | ')}` } : text; });

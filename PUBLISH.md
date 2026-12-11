@@ -6,6 +6,8 @@ This package is an **update of that repository**, prepared on 9 December 2026 fr
 
 **If the repository already holds the first version of this package** (the push of 9 December whose `launch-engine` job failed), this version differs from it in seven files, all of them text: `.github/workflows/ci.yml`, `README.md`, `LOCAL_SETUP.md`, `PUBLISH.md`, `docs/HACKATHON.md`, `docs/dlmm-launch.md` and `verification/RELEASE_STATUS.md`. Copying the whole package over the clone again changes exactly those; replacing the seven by hand does the same.
 
+**If the repository already holds that second version** (commit `1972406`, "cli fix", 9 December), the third version of 11 December differs from it in 41 files: 38 changed and three new (`src/components/ParityMovers.tsx`, `tests/helpers/megafilter-fixture.mjs`, `docs/assets/parity-movers.png`). They are Coingecko's megafilter in Parity (the Movers view) and in Lens (the Screens feed) with their tests, fixtures and write-ups, plus this file, the README, the hackathon summary and the verification report. Nothing is removed. Replacing those 41 files by hand is a complete update; the archive `embercoloss-megafilter-41-files.zip` holds exactly them at their paths. The repository was read (cloned) to confirm it matched the second version before this was prepared; nothing was written to it.
+
 ## 1. Review and test locally
 
 Extract the prepared archive into a new folder. Do not extract the original ZIP into the same folder. Open a shell inside `embercoloss/`:

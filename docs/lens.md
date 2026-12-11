@@ -95,6 +95,54 @@ a wallet. Only wallets and the developer count toward "the ten largest wallets h
 `GET /lens/feed?kind=trending&duration=5m|1h|6h|24h` and `GET /lens/feed?kind=new`: Coingecko's trending pools on Solana and the
 pools that opened last, one row a token. No verdict in the list: a token is read when it is opened.
 
+### Screens: the tokens that pass a filter
+
+Trending and New are Coingecko's lists. A screen is one the user chooses: `GET /lens/feed?kind=screen` reads Coingecko's megafilter
+for coins (`GET /coins/megafilter`, a paid plan's endpoint, read from its reference page on 11 December 2026), always held to coins
+with a token on Solana (`asset_platform_id=solana`), twenty rows a page.
+
+| Screen (`preset=`) | What it asks the megafilter for |
+|---|---|
+| `runners` Running today | up 15% or more in 24 hours, $250,000 or more traded, market cap $1 million or more, the biggest gain first |
+| `hour` This hour | up 5% or more in the last hour, $100,000 or more traded, market cap $500,000 or more |
+| `dips` Dips that still trade | down 25% or more over 7 days, $250,000 or more traded, market cap $2 million or more, the most traded first |
+| `small` Small caps that trade | market cap $1 million to $25 million, $500,000 or more traded |
+| `micro` Micro caps | market cap $100,000 to $1 million, $50,000 or more traded |
+| `float` Low float | 30% or less of the fully diluted supply circulating (market cap over FDV), market cap $5 million or more, the largest FDV first |
+| `month` Up all month | up 50% or more over 30 days, $250,000 or more traded, market cap $1 million or more |
+
+Bounds of one's own travel as query parameters, alone or laid over a preset: `mc_min`, `mc_max`, `vol_min`, `vol_max`, `fdv_min`,
+`fdv_max`, `price_min`, `price_max` in US dollars (`250k`, `1.5m` and `2b` are read), `float_min` and `float_max` in percent,
+`change=1h|24h|7d|14d|30d` with `change_min` and `change_max` in percent (`-25` is 25% down), `category` (a Coingecko category id),
+`order` (one of the megafilter's twenty) and `page`. What is not a filter answers 400 with every fault in words, before a request
+is spent. One bound is Lens's own: `liq_min`, the least a token's pools on Solana hold ($5,000 when not sent, `0` for none). "On
+Solana" is Coingecko's word for a coin with a token there, and many coins that trade elsewhere have a bridged token on Solana that
+hardly anybody trades; the megafilter cannot see that, because its volume and market cap are the coin's on every venue. `GET /lens/screens` lists the presets with what each asks for in words, the parameters, and whether this server's key
+can screen at all; `?categories=1` adds Coingecko's categories by id and name, the ones that read like Solana's own corners first.
+
+The megafilter names a coin by its Coingecko id and sends no address, so a page is finished in two more steps: each coin is tied
+to its Solana mint (Coingecko's list of coins with their platforms, one request kept half a day; a coin listed since then is read
+by itself), and the dollars in the tokens' pools are read from the onchain side in one request for the page (`tokens/multi`).
+A row has the shape of a Trending row with more beside it:
+
+```
+{ mint, symbol, name, image, coingeckoId, rank, pool, dex, priceUsd, liquidityUsd,
+  volume24hUsd,          // Coingecko's volume of the coin on every venue
+  onchainVolume24hUsd,   // what its pools on Solana traded
+  marketCapUsd, fdvUsd, floatPct, change1hPct, change24hPct, change7dPct, change30dPct, createdAt, buys1h, sells1h }
+```
+
+and the answer carries `title`, `words` (what was asked for, a phrase a line), `page`, `pages`, `total` (Coingecko's count of every
+coin that passes, from the `total` header), `more`, `liqMinUsd`, and `leftOut: { noMint, noPool, thin }`: a coin with no mint in
+Coingecko's records, or with no pool its onchain data knows, cannot be read by Lens, and one whose pools on Solana hold less than
+`liq_min` is not worth listing; all three are left out of the rows and counted, so a list never looks complete when it is not.
+`total` counts what passed Coingecko's screen, before any of that. A figure Coingecko did not send is `null`, never zero. No verdict in the list, as in the other feeds:
+the app opens Lens on the row's `mint`.
+
+On a Demo key the megafilter is not asked: the route answers 403 with `code: "PLAN"` and the reason, `GET /lens/screens` says
+`available: false`, and Trending and New are untouched. A page of a screen costs two requests to Coingecko, none for the next two
+minutes.
+
 ## Watch
 
 A wallet's list of tokens, each with rules, checked once a minute.
@@ -149,16 +197,19 @@ events are on the Analyst plan and above.
 
 What a reading costs: seven requests to Coingecko the first time a token is read by its mint (one more when it came as a pool, a
 name or a Coingecko page), none for the next 45 seconds, and six after that for a settled token (its first trades are kept). A round
-of Watch costs one request per fifty watched tokens, plus at most ten holder reads.
+of Watch costs one request per fifty watched tokens, plus at most ten holder reads. A page of a screen costs two (the megafilter and
+the pools of its tokens), plus one for Coingecko's list of coins twice a day.
 
 ## Checking it
 
 ```
-npm run test:lens        30 tests on fixtures in Coingecko's shapes, offline
-npm run lens:smoke       11 checks over HTTP on a throwaway demo server, offline
+npm run test:lens        37 tests on fixtures in Coingecko's shapes, offline
+npm run lens:smoke       12 checks over HTTP on a throwaway demo server, offline
 npm run lens:fixtures    the same server kept up, to look at the app against it (every screen says "Test fixtures, not market data")
 npm run lens:doctor      LIVE: every endpoint with your own key, that a trade's block is its Solana slot, that the range endpoint
-                         reaches a new token's first minute; --push "ExponentPushToken[...]" sends one real notification
+                         reaches a new token's first minute, that the megafilter keeps the bounds and the order it was sent
+                         (the screener was written from its reference page and has not been called from here);
+                         --push "ExponentPushToken[...]" sends one real notification
 ```
 
 The doctor is the half that cannot run here: it needs the key and the network. Run it before a deploy and after a plan change.
@@ -169,5 +220,7 @@ The doctor is the half that cannot run here: it needs the key and the network. R
 - "The first block" is the first block that *traded*. A pool that opened and saw no trade for a while has no bundle to show, and a
   token whose first pool is not among the twenty Coingecko lists first is read from the oldest pool that is.
 - Coingecko keeps liquidity events for PumpSwap and Meteora DAMM v2 pools only, from May 2026 on; for any other pool the card says so.
+- A screen is held to coins Coingecko lists (a coin id, a market cap): a token that only its onchain data knows is in Trending and
+  New and in no screen. A screen's volume is the coin's on every venue, not its pools' on Solana; the row carries both.
 - Coingecko's holders are in beta there. A list that does not come is a gap in the reading, never a clean one.
 - A top holder moving tokens to another wallet reads as selling: the chain does not say why a balance fell.

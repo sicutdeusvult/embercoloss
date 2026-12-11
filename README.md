@@ -23,10 +23,11 @@ Three pieces of hackathon work build on that foundation. **Parity** measures the
 
 ## What is new in this update
 
-This is the second upload of the repository (9 December 2026). The first one (4 December) held Ember `1.39.0-ui.332` with Parity and Basis. This one is the same version with the two unreleased entries at the top of [CHANGELOG_UI.md](CHANGELOG_UI.md):
+This is the third upload of the repository (11 December 2026). The first one (4 December) held Ember `1.39.0-ui.332` with Parity and Basis; the second (9 December) added the launch engine and Lens and Watch. This one is the same version with the three unreleased entries at the top of [CHANGELOG_UI.md](CHANGELOG_UI.md); the first row below is what the third upload adds:
 
 | | What changed | Where to look |
 | --- | --- | --- |
+| **CoinGecko's megafilter, in both Long Tail entries** | Parity has a fifth view, **Movers**: the tokenized stocks on Solana that rose the most and fell the most over an hour, a day, a week or a month, ordered by CoinGecko's megafilter for coins (`GET /coins/megafilter`), each with the desk's gap to the share beside its move. Lens has a third feed, **Screens**: the tokens on Solana that pass a filter (seven presets, or bounds of one's own), each row tied to its mint so it opens in a reading. The megafilter is a paid plan's endpoint; the fixture provider answers it by the rules of its reference page. | [Parity](#parity-tokenized-stocks-priced-per-share), [Lens and Watch](#lens-and-watch-read-a-token-before-the-buy-hear-about-it-after), [docs/parity.md](docs/parity.md), [docs/lens.md](docs/lens.md), `solana/coingecko.mjs`, `src/components/ParityMovers.tsx` |
 | **Launch engine** | Every new launch is a Meteora DLMM Pro launch pool that graduates inside itself. The curve program and its migration to DAMM v2 stay for the coins already launched on them. The $4,000 opening, the graduation caps, the tax and its split, Block 0, the Sniper Shield, the curve shapes and the fee modules were carried over; the site says "DLMM Pro" wherever a new coin's pool is named. | [Launches on Meteora DLMM Pro](#launches-on-meteora-dlmm-pro), [docs/dlmm-launch.md](docs/dlmm-launch.md), `solana/dlmm-*.mjs`, `npm run test:dlmm` |
 | **Lens and Watch** | The backend of the Seeker app's token reader and watchlist, on Coingecko's onchain API. | [Lens and Watch](#lens-and-watch-read-a-token-before-the-buy-hear-about-it-after), [docs/lens.md](docs/lens.md), `solana/lens.mjs`, `solana/watch.mjs`, `npm run test:lens` |
 | **Review package** | The checks that the first upload could only describe were run: install, build, the whole `npm run check` chain, the fixture demos. Three source-text assertions that had gone stale were brought back in line with the code they describe, three places in the launch studio that still described the earlier engine were corrected, and the demo's launch studio shows the engine new launches run on. | [verification/RELEASE_STATUS.md](verification/RELEASE_STATUS.md) |
@@ -102,9 +103,9 @@ The supplied source identifies three pieces of hackathon work and distinguishes 
 
 | Entry | Hackathon / track | Contribution |
 | --- | --- | --- |
-| **Parity** | Long Tail, CoinGecko API and Superteam; Trading and Financial Markets | From 1 December 2026: normalized tokenized-stock analytics, pool census, depth and size, guarded quote and Discount Window fee module |
+| **Parity** | Long Tail, CoinGecko API and Superteam; Trading and Financial Markets | From 1 December 2026: normalized tokenized-stock analytics, pool census, depth and size, guarded quote and Discount Window fee module. From 11 December: the movers, from CoinGecko's megafilter for coins |
 | **Basis** | Solana Foundation Perps and Prediction Markets | From 2 December 2026: Phoenix market desk, execution-cost analysis, funding/carry, risk ticket, guarded open and Carry simulator |
-| **Lens and Watch** | Long Tail; the track for Seeker apps with Coingecko data | From 1 December 2026: the server half of the Ember Seeker app. A token reading with sourced findings, first-block buyers, holders and liquidity; a signed-in watchlist with push alerts. The app has its own repository. |
+| **Lens and Watch** | Long Tail; the track for Seeker apps with Coingecko data | From 1 December 2026: the server half of the Ember Seeker app. A token reading with sourced findings, first-block buyers, holders and liquidity; a signed-in watchlist with push alerts. From 11 December: screens, from CoinGecko's megafilter for coins. The app has its own repository. |
 
 ### Parity: tokenized stocks, priced per share
 
@@ -113,6 +114,8 @@ Tokenized stock pool prices may diverge from their underlying share prices. A ra
 <img src="docs/assets/parity-example.svg" alt="Illustrative Parity example: effective premium as order size rises" width="100%" />
 
 **CoinGecko** supplies Solana token/pool prices, composition, activity, token information, and RWA/wallet information in the configured system. Jupiter's stocks directory and the on-chain mint multiplier support the reference comparison; Pyth is an optional cross-check. The provider key stays server-side in configured environments. The local fixture provider requires no real key. Parity's pool-based impact calculation is exact only under its constant-product assumptions; concentrated-liquidity impact is an estimate. Stale or incomplete data can close the guard. The Discount Window simulates carrying funds forward when eligibility fails.
+
+**Movers** (`/parity/movers`) answers a question the board does not: which tokenized stocks moved. CoinGecko's megafilter for coins is asked twice for a view, for the category `tokenized-stock` on the chain `solana`: the biggest rises and the biggest falls over the chosen window, above a floor on the 24 hour volume. The order, the move, the market cap and the volume across venues are CoinGecko's; Parity lays its own gap to the share over each mover and, when its own samples of the reference reach back over the window, shows what the share itself did. A coin the desk does not carry keeps its place in the order and shows no gap. The megafilter is a paid plan's endpoint, so with a Demo key the view states that and shows nothing in its place.
 
 [Technical write-up](docs/parity.md) · [Core math](solana/parity-core.mjs) · [API handler](solana/parity-http.mjs) · [Fee module](solana/window.mjs)
 
@@ -130,11 +133,14 @@ Basis compares the perp mark with its index, funding, hourly/daily carry, execut
 
 **Lens** takes whatever a phone can scan or paste (a mint, a pool, a link from a trading site, a Solana Pay request, a ticker) and answers one reading: a verdict in words, the findings behind it with the source of each, who bought in the token's first block, first ten blocks and first minute and whether they still hold, the largest holders named for what they are, and the liquidity that came in and went out. **Watch** keeps a wallet's list of tokens, checks them once a minute, and pushes an alert when a price, the liquidity or a top holder moves. Signing in is one signed message, never a transaction.
 
+**Screens** is a third list to read from, beside what trends and what just opened: the tokens on Solana that pass a filter the user chooses, through CoinGecko's megafilter for coins held to the chain `solana`. Seven screens are on offer (runners, dips that still trade, small and micro caps, low float and others), and market cap, volume, FDV, float, price change over a window and category can be set freely. Each coin of a page is tied to its mint and to the dollars in its pools. A coin that cannot be tied, or whose pools on Solana hold less than a floor ($5,000 unless set), is left out and counted rather than shown: CoinGecko calls a coin "on Solana" when it has a token there, traded or not.
+
 Both read **CoinGecko's** onchain API with the server's key, so the phone holds none. They share the Coingecko client with Parity (`solana/coingecko.mjs`). On a server without a Solana RPC a reading says which parts it could not check instead of guessing them. A reading is a description of what the sources returned, not a safety rating or advice; thresholds and limits are in the write-up.
 
 ```bash
 npm run lens:fixtures -- --port 4176
 curl "http://127.0.0.1:4176/api/solana/lens/status"
+curl "http://127.0.0.1:4176/api/solana/lens/feed?kind=screen&preset=runners"
 ```
 
 The fixture server answers from hand-written responses in Coingecko's shapes and labels every answer "Test fixtures, not market data". The live check with a real key, `npm run lens:doctor`, was not run for this package, and no build of the app is included here.
@@ -208,6 +214,10 @@ The first two captures were taken from this package: the launch studio of the sa
 | Launch studio on the DLMM Pro engine | Its curve step |
 | --- | --- |
 | ![Launch studio, sample data](docs/assets/studio-dlmm-pro.png) | ![Curve step of the launch studio, sample data](docs/assets/studio-dlmm-pro-curve.png) |
+
+A third capture was taken from this package on 11 December: Parity's Movers view on the Parity fixture demo (`npm run parity:fixtures`). Every figure in it is hand-written fixture data, and the page says so. A fixture server that has just started holds no record of the share prices yet, so the share's own move is not shown in it.
+
+![Parity's Movers view, fixture data](docs/assets/parity-movers.png)
 
 The captures below were supplied with the source and illustrate the original interface. They were not regenerated for this package, and the two launch-related ones predate the DLMM Pro engine. Parity/Basis captures in the source documentation are historical replays, not current prices. The ZIP excludes the raw capture dumps.
 

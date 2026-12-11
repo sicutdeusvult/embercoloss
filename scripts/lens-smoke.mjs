@@ -1,7 +1,8 @@
 // 🔎🔔 Lens and Watch smoke: starts a throwaway DEMO server whose Coingecko is the TEST FIXTURES of tests/helpers (hand-written answers
 // in Coingecko's shapes on a loopback port; nothing here is market data) and walks both features over HTTP as the Seeker app does:
-// a token read from an address, a link, a pool and a name; the verdicts; who got in first; an Ember coin beside Ember's own record; a
-// sign-in, a watchlist, a market that moves, the alert and its push; and a second server without a key, which must read nothing.
+// a token read from an address, a link, a pool and a name; the verdicts; who got in first; an Ember coin beside Ember's own record; the
+// screener (Coingecko's megafilter held to Solana: a screen on offer, bounds of one's own, what is not a filter); a sign-in, a
+// watchlist, a market that moves, the alert and its push; and a second server without a key, which must read nothing.
 // No network, no RPC, no wallet. Part of `npm run check`.
 //   node scripts/lens-smoke.mjs                    run and exit
 //   node scripts/lens-smoke.mjs --serve [--port N] keep the fixture server up, to look at the app against it:
@@ -61,6 +62,18 @@ try {
   assert.deepEqual(zero.sources.map(s => s.name), ['Coingecko', 'Ember']); const byLink = (await lens('https://embercurve.fun/t/DemoMint000000000000000000000000000000000092')).body; assert.equal(byLink.token.symbol, 'ZERO');
   pass('an Ember coin: Coingecko\'s market and holders beside Ember\'s own record of its creation block (four wallets, taxed 90%)');
 
+  // ---- the screener: Coingecko's megafilter for coins, held to Solana, as the app's Screens tab asks for it
+  const sc = (await get('/lens/screens?categories=1')).body; assert.deepEqual([sc.ok, sc.available, sc.demo, sc.presets.length, sc.perPage], [true, true, true, 7, 20]); assert.equal(sc.presets[0].id, 'runners'); assert.ok(sc.categories.length >= 8 && sc.categories[0].suggested === true); assert.equal(st.screens.available, true);
+  const run = await get('/lens/feed?kind=screen&preset=runners'); assert.equal(run.status, 200, run.text.slice(0, 300)); const rv = run.body; assert.deepEqual([rv.kind, rv.preset, rv.title, rv.total, rv.page, rv.pages, rv.more, rv.demo, rv.attribution.fixture], ['screen', 'runners', 'Running today', 3, 1, 1, false, true, true]);
+  assert.deepEqual(rv.rows.map(x => [x.symbol, x.mint, x.change24hPct, x.volume24hUsd, x.liquidityUsd]), [['RUNR', MINTS.RUNR, 41, 2_100_000, 290_000], ['NEWL', MINTS.NEWL, 22, 650_000, 185_000]]); assert.deepEqual(rv.leftOut, { noMint: 0, noPool: 1, thin: 0 }); assert.ok(!run.text.includes(KEY));
+  const read = (await lens(rv.rows[0].mint)).body; assert.equal(read.token.symbol, 'RUNR', 'a row of a screen opens in Lens like any other token'); assert.ok(read.verdict.headline);
+  const mine = (await get('/lens/feed?kind=screen&mc_min=1m&mc_max=100m&vol_min=250k&change=7d&change_max=-5&order=price_change_percentage_7d_asc')).body; assert.deepEqual([mine.title, mine.rows.map(x => x.symbol)], ['Your screen', ['DIPY', 'LOCK']]); assert.deepEqual(mine.words, ['market cap $1.00M to $100.00M', '$250.0K or more traded in 24 hours', '$5,000 or more in its pools on Solana', 'down 5% or more over 7 days', 'the biggest fall over 7 days first']);
+  const deep = (await get('/lens/feed?kind=screen&preset=small&liq_min=200k')).body; assert.deepEqual([deep.rows.map(x => x.symbol), deep.leftOut, deep.liqMinUsd], [['RUNR', 'DIPY'], { noMint: 0, noPool: 0, thin: 1 }, 200_000], 'a token whose pools on Solana hold less than the floor is left out and counted');
+  const cat = (await get('/lens/feed?kind=screen&category=depin')).body; assert.deepEqual(cat.rows.map(x => x.symbol), ['LOCK', 'TINY']);
+  const badScreen = await get('/lens/feed?kind=screen&preset=nope&mc_min=lots'); assert.equal(badScreen.status, 400); assert.equal(badScreen.body.code, 'BAD_SCREEN'); assert.match(badScreen.body.error, /there is no screen called "nope".*mc_min: "lots" is not an amount in US dollars/);
+  assert.equal((await get('/lens/feed?kind=trending')).body.kind, 'trending', 'the other feeds answer as before');
+  pass('the screener: seven screens on offer, one run (three coins pass, two can be read, one is counted as left out), a row opened in Lens, bounds of one\'s own, a category, and a screen that is not one said in words');
+
   // ---- Watch: a wallet signs in (the demo asks for no signature), follows a token, the market moves, the alert is raised and pushed
   const WALLET = addr('watcher'); const ch = (await post('/watch/challenge', { wallet: WALLET })).body; assert.match(ch.message, /wants you to sign in with your Solana account:\n/); assert.ok(ch.message.includes(WALLET)); assert.match(ch.message, /This is free/);
   assert.equal((await post('/watch/list', { session: 'nope' })).status, 401); assert.equal((await post('/watch/session', { wallet: WALLET, message: ch.message, signature: 'AAAA' })).status, 401, 'a signature that is not one');
@@ -86,7 +99,7 @@ try {
 
   // ---- a server without a key reads nothing, and says why
   const S2 = await start({}, await freePort()); const off = await call(S2.base, 'GET', `/api/solana/lens?q=${MINTS.RUGGY}`); assert.equal(off.status, 503); assert.equal(off.body.code, 'NO_KEY'); assert.match(off.body.error, /COINGECKO_API_KEY/); assert.equal(off.body.token, undefined);
-  assert.equal((await call(S2.base, 'GET', '/api/solana/lens/status')).body.live, false); assert.ok(S2.logs.join('').includes('[lens] off: COINGECKO_API_KEY is not set'));
+  assert.equal((await call(S2.base, 'GET', '/api/solana/lens/status')).body.live, false); const offScreen = await call(S2.base, 'GET', '/api/solana/lens/feed?kind=screen&preset=small'); assert.equal(offScreen.status, 503); assert.equal(offScreen.body.code, 'NO_KEY'); assert.equal(offScreen.body.rows, undefined); assert.equal((await call(S2.base, 'GET', '/api/solana/lens/screens')).body.available, false); assert.ok(S2.logs.join('').includes('[lens] off: COINGECKO_API_KEY is not set'));
   pass('without a key Lens is off: a 503 with the reason, and not one number'); await stopOne(S2.child); /* with --serve only the fixture server stays up */
 
   console.log(`\n${n} checks passed.`);

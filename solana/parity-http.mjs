@@ -9,6 +9,10 @@
 //                                         (or amount= and pay_with=USDC|SOL|USDT in place of usd=)
 //   POST /parity/buy                      { sender, asset, amount, pay_with, cap_bps, slippage_bps, sessions } → the guarded buy:
 //                                         an unsigned swap, or 409 with every reason it was not built
+//   GET  /parity/movers?window=&min_volume=&category=     the tokenized stocks on Solana that moved the most over a window, both ways
+//                                         (Coingecko's megafilter for coins), each with the desk's gap to the share beside its move.
+//                                         window: 1h | 24h | 7d | 14d | 30d; min_volume: 0 | 10000 | 100000 | 1000000 (US dollars traded
+//                                         in 24 hours on every venue)
 //   GET  /parity/wallet/<address>         the wallet's tokenized stocks, at the market and at par
 //   GET  /parity/window?assets=&pot=&cap=&sessions=       the Discount Window, simulated on the live board (nothing is bought)
 //   GET  /parity/window/<pool|mint>?pot=  a Discount Window coin: its cap, its sessions, what every round decided and filled at, and what a round
@@ -41,6 +45,7 @@ export async function handleParity(req, res, p, url, ctx) {
       catch (e) { if (e?.guard) json(res, 409, { error: publicError(e), code: e.code || 'REFUSED', guard: e.guard, attribution: P.attribution() }, { 'cache-control': 'no-store' }); else throw e; }
       return true;
     }
+    if (p === '/parity/movers' && get) { rate(req, 'parity-read', 120); const v = await P.movers({ window: q('window') || undefined, minVolumeUsd: url.searchParams.has('min_volume') ? q('min_volume') : undefined, category: q('category') }); json(res, 200, v, { 'cache-control': v.available ? 'public, max-age=20' : 'no-store' }); return true; }
     if (p.startsWith('/parity/wallet/') && get) { rate(req, 'parity-read', 60); json(res, 200, await P.walletView(decodeURIComponent(p.slice('/parity/wallet/'.length))), { 'cache-control': 'no-store' }); return true; }
     if (p === '/parity/window' && get) {
       rate(req, 'parity-read', 120); let b = await P.board(); const names = q('assets').split(',').map(s => s.trim()).filter(Boolean).slice(0, 30); const pot = Number(q('pot')); if (!names.length) { json(res, 400, { error: 'assets: the stocks of the basket, comma separated (NVDAx,TSLAx,SPYx)' }); return true; } if (!(pot > 0) || pot > 10_000_000) { json(res, 400, { error: 'pot: what the round would spend, in US dollars' }); return true; }

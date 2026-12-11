@@ -150,3 +150,65 @@ test('the other endpoints come out flat: pools, candles, trades, the token, the 
   assert.equal(CG.tradeRow({ attributes: { from_token_address: 'A', to_token_address: 'B', from_token_amount: '2', to_token_amount: '8', price_from_in_usd: '4', price_to_in_usd: '1', volume_in_usd: '8', block_timestamp: '2026-12-01T20:00:00Z', kind: 'buy' } }, 'B').tokens, 8);
   assert.equal(CG.tradeRow({}, 'B'), null);
 });
+
+test('the megafilter: a screen becomes the query Coingecko documents, and what the endpoint would refuse is said before a request is spent', async () => {
+  const p = f => CG.megafilterParams(f);
+  assert.deepEqual(p(), { params: { vs_currency: 'usd' }, errors: [] });
+  assert.deepEqual(p({ platform: 'solana', category: 'Tokenized-Stock', exchange: 'binance', marketCapMin: 1e6, marketCapMax: 25e6, volumeMin: 5e5, priceMax: 1, fdvMin: 0, floatMin: 0.1, floatMax: 0.3, order: 'volume_desc', page: 3, changes: ['7d', '1h'], sparkline: true }),
+    { params: { vs_currency: 'usd', category: 'tokenized-stock', exchange_id: 'binance', asset_platform_id: 'solana', market_cap_usd_min: 1e6, market_cap_usd_max: 25e6, volume_usd_min: 5e5, price_usd_max: 1, fdv_usd_min: 0, market_cap_fdv_ratio_min: 0.1, market_cap_fdv_ratio_max: 0.3, order: 'volume_desc', page: 3, price_change_percentage: '1h,7d', sparkline: 'true' }, errors: [] });
+  // a change bound travels with its window, and the window it filters by and the one it orders by come back in the answer: the filter alone sends no figure
+  assert.deepEqual(p({ changeMax: -25, changeDuration: '7d', order: 'price_change_percentage_30d_desc' }).params, { vs_currency: 'usd', price_change_percentage_duration: '7d', price_change_percentage_max: -25, order: 'price_change_percentage_30d_desc', price_change_percentage: '7d,30d' });
+  assert.deepEqual(p({ changeDuration: '7d' }).params, { vs_currency: 'usd' }, 'a window with no bound filters nothing and is not sent');
+  assert.deepEqual(p({ page: 1, order: '' }).params, { vs_currency: 'usd' }, 'the first page and the default order are not sent');
+  // every order of the reference page, and nothing else
+  assert.equal(CG.MEGAFILTER.orders.length, 20); assert.equal(new Set(CG.MEGAFILTER.orders).size, 20); for (const o of CG.MEGAFILTER.orders) assert.deepEqual(p({ order: o }).errors, [], o); assert.equal(CG.MEGAFILTER.perPage, 20);
+  const bad = (f, re) => { const e = p(f).errors; assert.equal(e.length, 1, JSON.stringify(e)); assert.match(e[0], re); };
+  bad({ platform: 'Sol ana' }, /^chain: "Sol ana" is not a Coingecko id$/); bad({ category: '../x' }, /^category: /); bad({ exchange: 'a b' }, /^exchange: /); bad({ marketCapMin: -1 }, /^market cap: the lower bound is not an amount in US dollars$/); bad({ volumeMax: 'lots' }, /^24-hour volume: the upper bound is not an amount/);
+  bad({ marketCapMin: 10, marketCapMax: 5 }, /^market cap: the lower bound is above the upper one$/); bad({ floatMax: 1.2 }, /^float: market cap over FDV runs from 0 to 1$/); bad({ floatMin: 0.6, floatMax: 0.4 }, /^float: the lower bound is above the upper one$/);
+  bad({ changeMin: 5 }, /^price change: say over which window \(1h, 24h, 7d, 14d, 30d\)$/); bad({ changeMin: 5, changeDuration: '200d' }, /say over which window/); bad({ changeMin: 20, changeMax: 10, changeDuration: '24h' }, /^price change: the lower bound is above the upper one$/); bad({ changeMax: -250, changeDuration: '24h' }, /the upper bound is not a percentage/);
+  bad({ order: 'best_first' }, /^order: "best_first" is not one of the megafilter's orders$/); bad({ page: 0 }, /^page: a whole number from 1 up$/); bad({ page: 2.5 }, /^page: /); bad({ changes: ['2d'] }, /"2d" is not a window the answer can carry/);
+  const calls = []; setup({ fetch: fakeFetch({ calls }) }); await assert.rejects(() => CG.coinsMegafilter({ order: 'best_first', floatMax: 3 }), e => e instanceof CG.CgError && e.code === 'BAD_FILTER' && e.status === 400 && /^float: .*; order: /.test(e.message)); assert.equal(calls.length, 0, 'nothing was asked');
+});
+
+test('the megafilter: coins come out flat with only the windows that came, the count is the total header, and a page knows whether more follow', async () => {
+  const coin = (id, over = {}) => ({ id, symbol: id, name: `Coin ${id}`, image: `https://img.example/${id}.png`, current_price: 0.5, market_cap: 5_000_000, market_cap_rank: 900, fully_diluted_valuation: 10_000_000, total_volume: 750_000, high_24h: 0.55, low_24h: 0.45, price_change_24h: 0.02, price_change_percentage_24h: 4.2, market_cap_change_24h: 1, market_cap_change_percentage_24h: 4.2,
+    circulating_supply: 10_000_000, total_supply: 20_000_000, max_supply: null, ath: 2, ath_change_percentage: -75, ath_date: '2026-01-02T03:04:05.000Z', atl: 0.1, atl_change_percentage: 400, atl_date: '2025-06-01T00:00:00.000Z', roi: null, last_updated: new Date((NOW - 30) * 1000).toISOString(), market_cap_fdv_ratio: 0.5, ...over });
+  const full = Array.from({ length: 20 }, (_, i) => coin(`c${i}`, i === 0 ? { price_change_percentage_7d_in_currency: -31.5, price_change_percentage_1h_in_currency: null, sparkline_in_7d: { price: [1, 2, null, 3] }, market_cap: null, image: 'missing.png' } : {}));
+  const seen = []; let headers = { total: '41' }; let body = null;
+  setup({ fetch: async (url, init) => { seen.push({ url: String(url), headers: init.headers }); const page = new URL(url).searchParams.get('page'); return reply(200, body ?? (page === '3' ? [coin('last')] : full), headers); } });
+  const f = { platform: 'solana', changeMax: -25, changeDuration: '7d', order: 'volume_desc' }; const r = await CG.coinsMegafilter(f);
+  assert.equal(seen.length, 1); const u = new URL(seen[0].url); assert.equal(u.origin + u.pathname, 'https://pro-api.coingecko.com/api/v3/coins/megafilter');
+  assert.deepEqual(Object.fromEntries(u.searchParams), { asset_platform_id: 'solana', order: 'volume_desc', price_change_percentage: '7d', price_change_percentage_duration: '7d', price_change_percentage_max: '-25', vs_currency: 'usd' }); assert.equal(seen[0].headers['x-cg-pro-api-key'], KEY); assert.ok(!seen[0].url.includes(KEY), 'the key is in its header, not in the address');
+  assert.deepEqual([r.total, r.page, r.pages, r.perPage, r.more, r.coins.length, r.stale], [41, 1, 3, 20, true, 20, false]);
+  assert.deepEqual(r.coins[0], { id: 'c0', symbol: 'C0', name: 'Coin c0', image: '', rank: 900, priceUsd: 0.5, marketCapUsd: null, fdvUsd: 10_000_000, volume24hUsd: 750_000, floatRatio: 0.5, high24hUsd: 0.55, low24hUsd: 0.45, circulating: 10_000_000, totalSupply: 20_000_000, maxSupply: null, athUsd: 2, athChangePct: -75, athAt: Math.floor(Date.parse('2026-01-02T03:04:05.000Z') / 1000),
+    changePct: { '7d': -31.5, '24h': 4.2 }, sparkline: [1, 2, 3], updatedAt: NOW - 30 }, 'a figure Coingecko did not send is null, a window it did not send is absent, and the 24-hour change falls back on the field every answer carries');
+  assert.deepEqual([r.coins[1].image, r.coins[1].marketCapUsd, r.coins[1].changePct, r.coins[1].sparkline], ['https://img.example/c1.png', 5_000_000, { '24h': 4.2 }, null]);
+  // the same screen again is the same request: answered from memory, the count with it
+  const again = await CG.coinsMegafilter({ ...f }); assert.equal(seen.length, 1); assert.equal(again.total, 41);
+  // the last page
+  const last = await CG.coinsMegafilter({ ...f, page: 3 }); assert.equal(new URL(seen[1].url).searchParams.get('page'), '3'); assert.deepEqual([last.page, last.pages, last.more, last.coins.map(c => c.id)], [3, 3, false, ['last']]);
+  // no total header: the count is unknown, and a full page is what says more may follow
+  headers = {}; const blind = await CG.coinsMegafilter({ platform: 'solana' }); assert.deepEqual([blind.total, blind.pages, blind.more], [null, null, true]); body = [coin('only')]; const short = await CG.coinsMegafilter({ platform: 'solana', order: 'fdv_desc' }); assert.deepEqual([short.total, short.more, short.coins.length], [null, false, 1]);
+  // an answer that is not a list is an error, not an empty screen
+  body = { status: { error_code: 10005, error_message: 'not for this plan' } }; await assert.rejects(() => CG.coinsMegafilter({ platform: 'solana', order: 'price_asc' }), e => e instanceof CG.CgError && e.code === 'SHAPE');
+  assert.equal(CG.cgUsage().byFamily.megafilter, 5, 'the megafilter has its own line in the count of what was spent');
+});
+
+test('the megafilter is a paid plan\'s endpoint: on a Demo key it is not asked at all', async () => {
+  const calls = []; setup({ fetch: fakeFetch({ calls }), e: { COINGECKO_API_KEY: KEY, COINGECKO_API_PLAN: 'demo' } });
+  await assert.rejects(() => CG.coinsMegafilter({ platform: 'solana' }), e => e instanceof CG.CgError && e.code === 'PLAN' && e.status === 403 && /paid plans \(Analyst and above\)/.test(e.message) && !e.message.includes(KEY)); assert.equal(calls.length, 0);
+  setup({ fetch: fakeFetch({ calls }), e: {} }); await assert.rejects(() => CG.coinsMegafilter({ platform: 'solana' }), e => e.code === 'NO_KEY'); assert.equal(calls.length, 0);
+});
+
+test('the list of every coin is kept as its Solana part alone, and asked for twice a day; the categories come out by id and name', async () => {
+  const list = [{ id: 'a', symbol: 'a', name: 'A', platforms: { solana: 'MintA', ethereum: '0x1' } }, { id: 'b', symbol: 'b', name: 'B', platforms: { ethereum: '0x2' } }, { id: 'c', symbol: 'c', name: 'C', platforms: {} }, { id: 'd', symbol: 'd', name: 'D', platforms: { solana: '' } }, { id: 'e', symbol: 'e', name: 'E', platforms: { solana: 'MintE' } }, { symbol: 'x' }, null];
+  const seen = []; let status = 200;
+  setup({ fetch: async url => { seen.push(String(url)); const u = new URL(url); if (u.pathname.endsWith('/coins/categories/list')) return reply(200, [{ category_id: 'tokenized-stock', name: 'Tokenized Stock' }, { category_id: '', name: 'nameless' }, { category_id: 'solana-meme-coins', name: 'Solana Meme' }]); return status === 200 ? reply(200, list) : reply(status, { error: 'down' }); } });
+  const m = await CG.coinSolanaMints(); assert.deepEqual([...m.byId], [['a', 'MintA'], ['e', 'MintE']]); assert.equal(seen.length, 1); assert.match(seen[0], /\/coins\/list\?include_platform=true$/); assert.equal(m.stale, false);
+  const again = await CG.coinSolanaMints(); assert.equal(seen.length, 1); assert.equal(again.byId, m.byId, 'the same map, not built again');
+  const kept = await CG.cgGet('/coins/list', { include_platform: 'true' }, { ttlMs: 43_200_000 }); assert.deepEqual([kept.cached, kept.body], [true, { solana: { a: 'MintA', e: 'MintE' } }], 'what stays in memory is the Solana part, not the whole answer');
+  clock += 43_200_001; const later = await CG.coinSolanaMints(); assert.equal(seen.length, 2, 'half a day on it is asked again'); assert.notEqual(later.byId, m.byId); assert.equal(later.byId.get('e'), 'MintE');
+  // Coingecko cannot be asked: the last list stands (for a week) and says it is old
+  status = 503; clock += 43_200_001; const old = await CG.coinSolanaMints({ retries: 0 }); assert.deepEqual([old.stale, old.byId.get('a')], [true, 'MintA']);
+  const c = await CG.coinCategories(); assert.deepEqual(c.categories, [{ id: 'tokenized-stock', name: 'Tokenized Stock' }, { id: 'solana-meme-coins', name: 'Solana Meme' }]); await CG.coinCategories(); assert.equal(seen.filter(u => u.endsWith('/coins/categories/list')).length, 1);
+});

@@ -1,8 +1,40 @@
 # Public-review package: verification status
 
-Source version: `1.39.0-ui.332` with the two unreleased entries at the top of `CHANGELOG_UI.md` (the DLMM Pro launch engine; Lens and Watch). This report describes the second public-review package, prepared on 9 December 2026, not the source archive's earlier test reports and not the first package's report, which it replaces.
+Source version: `1.39.0-ui.332` with the three unreleased entries at the top of `CHANGELOG_UI.md` (Coingecko's megafilter in Parity and in Lens; the DLMM Pro launch engine; Lens and Watch). This report describes the third public-review package, prepared on 11 December 2026. Its first section is what was run for the third package. The sections after it are the report of the second package (9 December 2026), kept as written: a check that the first section does not name was not repeated for the third package, and the files it covers were not changed by it.
 
-Everything below was run on the files of this package, on Ubuntu 24.04 (x86-64, 2 cores, 7 GB of memory) with Node 22.23.5 and npm 10.9.9, unless a row says otherwise. Nothing was sent to a blockchain network, no real credential was used, and no repository was written to.
+Everything below was run on the files of the package it describes, on Ubuntu 24.04 (x86-64, 2 cores, 7 GB of memory) with Node 22.23.5 and npm 10.9.9, unless a row says otherwise. Nothing was sent to a blockchain network, no real credential was used, and no repository was written to.
+
+## The third package (11 December 2026): Coingecko's megafilter
+
+What changed: Parity's Movers view and Lens's Screens feed, both on Coingecko's megafilter for coins (`GET /coins/megafilter`), with the client, the routes, the page, the tests, the fixtures and the write-ups. 41 files changed or added (three of them new: the view's component, the megafilter's fixture and one capture); no dependency was added and the lockfile is untouched. The megafilter was written from its reference page as read on 11 December 2026.
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| `npm run release:check` | PASS, scoped | 730 files as a checkout holds them; the same seven reviewed exceptions |
+| `npm run check:source` | PASS | 2,573 local imports, 386 JS syntax checks, 17 required local graphics and app hooks |
+| `npm run test:offline` | PASS | 104 passed, 0 failed, also in a clean copy with no dependencies installed (the conditions of the workflow's `source` job). The megafilter's fixture is a helper that imports nothing, so Parity's fixtures still run before `npm ci` |
+| `npm ci` | NOT REPEATED | The dependencies and the lockfile are unchanged; the folder installed for the second package was used |
+| `npm run build` | PASS | `tsc -b` and `vite build` |
+| `npm run check`, simulator fixtures present | PASS | The whole chain from start to finish (27 links), run before three last corrections to server code listed below. Module checks 397; `test:ui:logic` 74; `test:sealed` 48 and 10; `test:private` 25; `test:pro` 67; `test:dlmm` 29; `test:side` 15; `test:scan` 14; `test:claims` 9; `test:basis` 38 and 5; `test:block0` 39; Basis smoke 11 checks; Campfire smoke 50 checks; agent token checks 18; agent perps checks 43. The wallet smoke ran this time, with Playwright supplied from outside the package: 12 checks in headless Chrome |
+| The suites this change touches, on the final files | PASS | `test:parity` 74 and 8 (it was 66 and 7); Parity smoke 15 checks (14); `test:lens` 37 (30); Lens and Watch smoke 12 checks (11) |
+| `npm run check`, simulator fixtures absent | NOT REPEATED | |
+| Skipped inside the chain | SKIPPED | The PayBox agent smoke and the agent private test, as before (the plugin's own `dist/` is not built here) |
+| `npm run start:demo` with `npm run test:local` | PASS | 30 checks |
+| `npm run start:fixtures` with `npm run test:fixtures` | PASS | The combined fixture demo on port 4181; `/api/solana/parity/movers` answered on it with three rises and three falls, labeled as fixtures |
+| The Movers view in a browser | PASS, scoped | Headless Chrome loaded `/parity/movers` on the Parity fixture demo (`npm run parity:fixtures`) on a desktop in both themes and on a phone, with no page error. `docs/assets/parity-movers.png` is the desktop capture. Token pictures point at a fixture host that does not exist and show as initials |
+| The mirror for the Seeker app | PASS | `node scripts/lens-mirror.mjs` wrote its eleven files into an empty folder that stood in for the app, `--check` agreed, and the mirrored Lens and Watch tests ran there on their own: 32 passed, 2 skipped (the two that need Ember's own modules) |
+| `npm run test:emergency` | 80 of 81 | Outside the chain; the same review gate as before |
+| Node 24 | PASS, partly | On Node 24.23.0, with the dependencies as installed under Node 22: the Parity smoke (15 checks), the Lens and Watch smoke (12) and `test:lens` 37 passed on the final files. `test:parity` has one failure there that the second package has as well and that this change does not touch: a Pyth price of 15620000 with exponent -5 is read as 156.20000000000002 where the test expects 156.2 (on Node 22 it is 156.2). The workflow's Node 24 job does not run that suite. `npm ci`, the build and the rest of the chain were not repeated on Node 24 |
+| `npm run tour`, the browser walk of the other pages, emulated ARM64 | NOT REPEATED | None of their inputs changed |
+| GitHub Actions | NOT RUN YET | The workflow has not run on this package |
+| A request to Coingecko's megafilter with a real key (`parity:doctor`, `lens:doctor`) | NOT RUN | No live credential was used. Whether the live endpoint answers as its reference page says, and whether the category `tokenized-stock` holds the tokens the desk carries, is not known from here. The two doctors hold what comes back against what was asked for and say so line by line |
+| The Seeker app | NOT RUN | The app has its own repository; its Screens tab is not part of this package |
+
+Three corrections were made to server code after the whole chain had passed, each with its tests, and the four suites above were run again on them: the movers' floor on the volume is one of four amounts instead of any number (every choice is a request to the provider); a screen leaves out a token whose pools on Solana hold less than $5,000 and counts it (`liq_min`), because Coingecko calls a coin "on Solana" when it has a token there, traded or not; and the screens have a rate limit of their own.
+
+The fixture megafilter answers by the rules of the reference page: `vs_currency` required, bounds inclusive and in dollars, a change bound only with its window, twenty coins a page in the order asked for, the count of all that pass in the `total` header, a chain's filter leaving out other chains. It is a description of the documentation, not a recording of the live endpoint.
+
+# The second package (9 December 2026), as reported then
 
 ## Results of this preparation
 

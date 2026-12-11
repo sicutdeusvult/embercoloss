@@ -2,7 +2,8 @@
 // The tests and the smoke run on fixtures; this is the other half. It calls the real Coingecko API, Jupiter's stocks directory, a
 // Solana RPC and (when there is a key for it) Pyth through the SAME code the server runs (solana/coingecko.mjs, solana/parity.mjs),
 // so a field Coingecko names differently than the code expects shows up here as a FAIL with the field's name, not on the page as a
-// missing number. Nothing is bought, built or signed; about thirty requests to Coingecko.
+// missing number. It also walks the movers: Coingecko's megafilter for coins on the desk's categories, with what came back held against
+// what was asked for. Nothing is bought, built or signed; about thirty-five requests to Coingecko.
 //
 //   npm run parity:doctor                     the checks, in words
 //   npm run parity:doctor -- --asset TSLAx    the per-token checks on another token (default: the deepest buyable one on the board)
@@ -92,6 +93,22 @@ if (board) {
     return `Jupiter fills 100 USDC of ${row.symbol} at ${C.bpsText(g.fillBps)} against the share (the pools read ${C.bpsText(row.premiumBps)}) · under a +25 bps cap: ${g.ok ? `built, with ${g.slippageBps} bps of slippage` : `not built (${g.code})`} · nothing was built or signed here`; });
   await check('window', () => { const ready = W.windowReady(); const five = [...board.rows].filter(r => r.level !== 'avoid').sort((x, y) => y.liquidity.buySideUsd - x.liquidity.buySideUsd).slice(0, 5); const p = W.planWindow(board.rows, board.session, { assets: five.map(r => ({ mint: r.mint, ticker: r.symbol })), potUsd: 500, capBps: 25, sessions: 'regular', at: board.at });
     const text = `a round now for ${five.map(r => r.symbol).join(', ')} at +25 bps, regular session, $100 a stock: ${p.open} of ${p.assets} windows open${p.open < p.assets ? ` (closed: ${p.decisions.filter(d => !d.ok).map(d => `${d.ticker} ${d.codes.join('+')}`).join(', ')})` : ''}`; return ready.ready ? `${text} · the module is open for launches` : { warn: `${text}. The module is closed on this machine: ${ready.why}` }; });
+  // 🧲 the movers: Coingecko's megafilter for coins, on the categories the desk reads them from (a paid plan's endpoint: Analyst and above)
+  if (cfg.plan === 'demo') note('SKIP', 'movers', 'a Demo key: the megafilter is for paid plans (Analyst and above), so the Movers view says so and shows nothing. The rest of the desk does not use it.');
+  else {
+    await check('categories', async () => { const list = (await CG.coinCategories({ ttlMs: 0 })).categories; const by = new Map(list.map(c => [c.id, c.name])); const want = pcfg.moversCategories; const gone = want.filter(id => !by.has(id));
+      const text = `${n(list.length)} categories at Coingecko · the movers read ${want.map(id => `${id}${by.has(id) ? ` ("${by.get(id)}")` : ''}`).join(', ')}`;
+      return gone.length ? { fail: `${text}. Coingecko lists no category with the id ${gone.map(g => `"${g}"`).join(', ')}: set PARITY_MOVERS_CATEGORIES to ids from its list (those with "stock" in the name: ${list.filter(c => /stock/i.test(c.name)).slice(0, 8).map(c => c.id).join(', ') || 'none found'})` } : text; });
+    await check('movers', async () => {
+      const v = await P.movers({}); if (!v.available) return { fail: `${v.code}: ${v.reason}` }; const all = [...v.up.rows, ...v.down.rows]; const top = v.up.rows[0], low = v.down.rows[0]; const line = r => `${r.symbol} ${r.movePct > 0 ? '+' : ''}${r.movePct}%${r.desk ? ` (gap ${C.bpsText(r.desk.premiumBps)})` : ' (not on the desk)'}`;
+      const text = `${v.up.total ?? `${v.up.rows.length}+`} rose and ${v.down.total ?? `${v.down.rows.length}+`} fell over 24 hours among the tokenized stocks on Solana that traded $10,000 or more${top ? ` · the biggest rise ${line(top)}` : ''}${low ? ` · the biggest fall ${line(low)}` : ''} · ${v.counts.onDesk} of the ${all.length} movers listed are on the desk`;
+      // what came back, held against what was asked for: a field the page needs and did not get is a FAIL with its name
+      const noMove = all.filter(r => !fin(r.movePct)); if (noMove.length) return { fail: `${text}. ${noMove.length} coin(s) came without their change over 24 hours (price_change_percentage_24h_in_currency), ${noMove[0].id} among them: the page cannot order or show them` };
+      const wrongSide = [...v.up.rows.filter(r => r.movePct <= 0), ...v.down.rows.filter(r => r.movePct >= 0)]; if (wrongSide.length) return { fail: `${text}. ${wrongSide.length} coin(s) are on the wrong side of zero (${wrongSide[0].symbol} ${wrongSide[0].movePct}%): price_change_percentage_min/max with its duration is not read as the reference page says` };
+      const ordered = v.up.rows.every((r, i) => !i || v.up.rows[i - 1].movePct >= r.movePct) && v.down.rows.every((r, i) => !i || v.down.rows[i - 1].movePct <= r.movePct); const thin = all.filter(r => fin(r.volume24hUsd) && r.volume24hUsd < 10_000);
+      const warns = [!all.length ? 'no tokenized stock passed: the category may hold nothing on Solana (look at the categories check above)' : '', all.length && !v.counts.onDesk ? 'not one mover could be tied to a token on the desk: the coin ids of the board\'s read and Coingecko\'s list of coins did not match the directory\'s mints' : '', ordered ? '' : 'the rows did not come in the order asked for', thin.length ? `${thin.length} coin(s) traded less than the $10,000 asked for (${thin[0].symbol}): volume_usd_min is not read as the reference page says` : '', v.up.total === null ? 'Coingecko sent no `total` header, so the page shows no count' : '', ...v.gaps].filter(Boolean);
+      return warns.length ? { warn: `${text}. ${warns.join('; ')}.`, data: { up: v.up.total, down: v.down.total, counts: v.counts } } : { text, data: { up: v.up.total, down: v.down.total, counts: v.counts } }; });
+  }
 }
 const wallet = opt('--wallet') || String(process.env.SOLANA_PLATFORM_PUBKEY || '').trim();
 await check('wallet', async () => { if (!wallet) return { skip: 'no wallet to read (pass --wallet <address>): the My stocks view uses Coingecko\'s onchain wallet balances, an Analyst-plan endpoint' }; let v; try { v = await P.walletView(wallet); } catch (e) { if (e?.status === 401 || e?.status === 403) return { warn: `Coingecko refuses the wallet endpoint on this key (${e.message}): the My stocks view needs the Analyst plan or above. The rest of the desk does not use it.` }; throw e; } return `${wallet.slice(0, 4)}…${wallet.slice(-4)}: ${v.rows.length} tokenized stock(s), ${usd(v.totals.marketUsd)} in the pools, ${usd(v.totals.parUsd)} at the shares' prices`; });

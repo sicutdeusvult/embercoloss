@@ -64,7 +64,8 @@ function Frame() {
           <Route path="/discover" element={<Navigate to="/markets" replace />} /> {/* ui.332: Discover is gone; old links land on the markets */}
           <Route path="/markets" element={<MarketsPage />} />
           <Route path="/pairs" element={<PairsPage />} />
-          <Route path="/parity" element={<ParityPage />} /> {/* ⚖️ the desk, its three other views, and a page per token */}
+          <Route path="/parity" element={<ParityPage />} /> {/* ⚖️ the desk, its four other views, and a page per token */}
+          <Route path="/parity/movers" element={<ParityPage view="movers" />} />
           <Route path="/parity/window" element={<ParityPage view="window" />} />
           <Route path="/parity/mine" element={<ParityPage view="mine" />} />
           <Route path="/parity/method" element={<ParityPage view="method" />} />

@@ -5,6 +5,12 @@
 //   GET  /lens?q=<address | link | name>      one token, read: the verdict, the findings with their sources, who got in first, the holders,
 //                                             the liquidity; or `candidates` when a name fits several tokens
 //   GET  /lens/feed?kind=trending|new&duration=5m|1h|6h|24h   what to read when nothing was scanned: the tokens trending on Solana, or the newest pools
+//   GET  /lens/feed?kind=screen&preset=<id>   the tokens on Solana that pass a screen (Coingecko's megafilter for coins), twenty a page; or bounds
+//                                             of one's own: mc_min, mc_max, vol_min, vol_max, fdv_min, fdv_max, price_min, price_max (US dollars),
+//                                             float_min, float_max (percent), change=1h|24h|7d|14d|30d with change_min, change_max (percent),
+//                                             category, order, page, and liq_min (the least its pools on Solana hold; $5,000 when not
+//                                             sent). A preset's bounds can be laid over the same way
+//   GET  /lens/screens[?categories=1]         the screens on offer, the bounds a caller may send, whether this server's key can screen at all
 //   GET  /lens/status                         is Lens live here, whose data stands behind it, where the levels turn (never the key)
 //   POST /watch/challenge  { wallet }         the message the wallet signs to sign in (free: a message, not a transaction)
 //   POST /watch/session    { wallet, message | messageBase64, signature }   → { session }
@@ -44,7 +50,9 @@ export async function handleLens(req, res, p, url, ctx) {
   const ember = emberReader(ctx); const rctx = { demo: Boolean(ctx.demo), ember }; W.watchConfigure({ demo: Boolean(ctx.demo) });
   try {
     if (p === '/lens' && get) { rate(req, 'lens', 30); json(res, 200, await L.lens(url.searchParams.get('q') ?? url.searchParams.get('token') ?? '', rctx), { 'cache-control': 'no-store' }); return true; }
+    if (p === '/lens/feed' && get && url.searchParams.get('kind') === 'screen') { rate(req, 'lens-screen', 20); json(res, 200, await L.lensScreen(Object.fromEntries(url.searchParams), rctx), { 'cache-control': 'public, max-age=30' }); return true; }
     if (p === '/lens/feed' && get) { rate(req, 'lens', 30); json(res, 200, await L.lensFeed(url.searchParams.get('kind') === 'new' ? 'new' : 'trending', { duration: url.searchParams.get('duration') || '1h', limit: Number(url.searchParams.get('limit')) || 20 }, rctx), { 'cache-control': 'public, max-age=15' }); return true; }
+    if (p === '/lens/screens' && get) { rate(req, 'lens-status', 60); json(res, 200, await L.lensScreens({ categories: url.searchParams.get('categories') === '1' }, rctx), { 'cache-control': 'public, max-age=60' }); return true; }
     if (p === '/lens/status' && get) { rate(req, 'lens-status', 60); json(res, 200, { ...L.lensStatus(rctx), watch: W.watchStatus() }, { 'cache-control': 'no-store' }); return true; }
     if (p === '/watch/status' && get) { rate(req, 'lens-status', 60); json(res, 200, { ok: true, ...(ctx.demo ? { demo: true } : {}), ...W.watchStatus() }, { 'cache-control': 'no-store' }); return true; }
     if (watchPath && post) {

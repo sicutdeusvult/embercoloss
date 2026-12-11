@@ -3,7 +3,7 @@
 // charts. Run with `node --experimental-strip-types --test` (npm run test:parity).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bpsText, sideOf, gaugeOf, railLayout, spanText, usdShort, priceText, issuersOf, filterRows, gapPath, closePath, windowText, FLAG_LABEL, POOL_OUT_LABEL, SESSION_LABEL, LEVEL_LABEL } from '../src/lib/parity.ts';
+import { bpsText, sideOf, gaugeOf, railLayout, spanText, usdShort, usdRound, priceText, issuersOf, filterRows, gapPath, closePath, windowText, moveText, moveSide, moversPick, categoryText, MOVERS_WINDOW_LABEL, FLAG_LABEL, POOL_OUT_LABEL, SESSION_LABEL, LEVEL_LABEL } from '../src/lib/parity.ts';
 
 const row = (symbol, premiumBps, buySideUsd, over = {}) => ({ mint: `${symbol}Mint`, symbol, name: `${symbol} token`, icon: '', issuer: 'xStocks', underlying: symbol.replace(/x$/, ''), underlyingName: `${symbol} Inc`, kind: 'stock', decimals: 8, rwaId: '', price: { rawUsd: 100, shareUsd: 100, basis: 'raw', at: 1 }, multiplier: { value: 1, known: true, source: 'chain', pending: null }, reference: { usd: 100, source: 'x', at: 1, ageS: 5, confBps: null, check: null }, premiumBps, level: 'ok', flags: [], liquidity: { reserveUsd: buySideUsd * 2, buySideUsd, sellSideUsd: buySideUsd, pools: 1, exact: true, feeBps: 4, buy50Usd: buySideUsd / 200, sell50Usd: buySideUsd / 200, spreadBps: 0 }, topPool: null, volume24hUsd: buySideUsd, lastTradeAt: 1, quietS: 5, ...over });
 
@@ -53,4 +53,16 @@ test('every code the server can send has a short name on the page', () => {
   for (const code of ['no-price', 'no-reference', 'stale-reference', 'reference-disagree', 'market-closed', 'off-hours', 'multiplier-unknown', 'multiplier-pending', 'multiplier-mismatch', 'no-depth', 'too-thin', 'thin', 'depth-estimated', 'depth-partial', 'no-trades', 'quiet', 'pools-disagree', 'pools-apart', 'price-pool', 'anomaly', 'stale-data', 'session', 'impact', 'spread', 'over-cap', 'no-premium', 'unknown', 'not-on-desk', 'no-room', 'no-quote', 'no-value', 'no-decimals', 'module-off', 'desk-unreadable', 'swap', 'no-size']) assert.ok(FLAG_LABEL[code], code);
   for (const why of ['quote', 'idle', 'small']) assert.match(POOL_OUT_LABEL[why], /^not counted: /, why); // every reason the server gives for leaving a pool out
   assert.deepEqual(Object.keys(SESSION_LABEL).sort(), ['closed', 'overnight', 'post', 'pre', 'regular']); assert.deepEqual(Object.keys(LEVEL_LABEL).sort(), ['avoid', 'caution', 'ok']);
+});
+
+test('the movers: a move in words, which way it went, and a choice the server does not offer falls back to a day and $10,000', () => {
+  assert.deepEqual([moveText(2.4), moveText(-3.8), moveText(0.05), moveText(0), moveText(12.54), moveText(-41.26), moveText(140.4), moveText(-100), moveText(null), moveText(undefined), moveText(NaN)], ['+2.40%', '−3.80%', '+0.05%', '0.00%', '+12.5%', '−41.3%', '+140%', '−100%', '–', '–', '–']);
+  assert.deepEqual([moveSide(2.4), moveSide(-0.01), moveSide(0.004), moveSide(-0.004), moveSide(0), moveSide(null)], ['up', 'down', 'flat', 'flat', 'flat', 'none'], 'what prints as 0.00% is flat, whatever its sign');
+  assert.deepEqual(Object.keys(MOVERS_WINDOW_LABEL), ['1h', '24h', '7d', '14d', '30d']); assert.ok(Object.values(MOVERS_WINDOW_LABEL).every(v => /^\d+ (hour|hours|days)$/.test(v)));
+  const offer = { windows: ['1h', '24h', '7d', '30d'], volumes: [0, 10_000, 100_000, 1_000_000], categories: ['tokenized-stock', 'xstocks-ecosystem'] };
+  assert.deepEqual(moversPick({ window: '7d', minVolume: 100_000, category: 'xstocks-ecosystem' }, offer), { window: '7d', minVolume: 100_000, category: 'xstocks-ecosystem' });
+  assert.deepEqual(moversPick({ window: '2d', minVolume: 5, category: 'memes' }, offer), { window: '24h', minVolume: 10_000, category: 'tokenized-stock' }); assert.deepEqual(moversPick(null, offer), { window: '24h', minVolume: 10_000, category: 'tokenized-stock' });
+  assert.deepEqual(moversPick({ window: '24h', minVolume: 0 }, offer).minVolume, 0, 'no floor is a choice, not a missing one'); assert.deepEqual(moversPick({}, { windows: ['7d'], volumes: [500], categories: [] }), { window: '7d', minVolume: 500, category: '' });
+  assert.deepEqual([usdRound(10_000), usdRound(100_000), usdRound(1_000_000), usdRound(2_500_000), usdRound(0), usdRound(750), usdRound(3e9), usdRound(null)], ['$10K', '$100K', '$1M', '$2.5M', '$0', '$750', '$3B', '–'], 'a floor reads as a round amount');
+  assert.deepEqual([categoryText('xstocks-ecosystem'), categoryText('tokenized-stock'), categoryText(''), categoryText('a_b')], ['Xstocks ecosystem', 'Tokenized stock', '', 'A b']);
 });

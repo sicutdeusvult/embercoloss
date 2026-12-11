@@ -1,7 +1,7 @@
 // ⚖️ Parity smoke: starts a throwaway DEMO server whose Coingecko and stocks directory are the TEST FIXTURES of tests/helpers
 // (hand-written answers in Coingecko's shapes, served on a loopback port; nothing here is market data) and walks the desk over HTTP:
-// the board, one token, sizing, the guarded buy's refusals, the Discount Window's simulator, module and coin, a wallet, the status, and a second server
-// without a key, which must show nothing. No network, no RPC, no wallet. Part of `npm run check`.
+// the board, the movers (Coingecko's megafilter laid over the board), one token, sizing, the guarded buy's refusals, the Discount Window's simulator,
+// module and coin, a wallet, the status, and a second server without a key, which must show nothing. No network, no RPC, no wallet. Part of `npm run check`.
 //   node scripts/parity-smoke.mjs            run and exit
 //   node scripts/parity-smoke.mjs --serve    keep the fixture server up for a look at /parity (the page says the host it reads)
 import assert from 'node:assert/strict';
@@ -47,6 +47,16 @@ try {
   assert.notEqual(pic, 403, 'a desk token\'s picture is a known address'); assert.equal(stranger, 403, 'and an address nobody vouches for is still refused');
   pass('the logo route knows the pictures of the tokens on the desk, and still refuses a stranger\'s address');
 
+  // 🧲 the movers: Coingecko's megafilter orders the tokenized stocks on Solana by their move, both ways, and the desk lays its gap over each
+  const mv = await get('/parity/movers'); assert.equal(mv.status, 200, mv.text.slice(0, 300)); const M = mv.body; assert.deepEqual([M.live, M.available, M.window, M.category, M.minVolumeUsd, M.up.total, M.down.total, M.attribution.fixture], [true, true, '24h', 'tokenized-stock', 10_000, 3, 3, true]);
+  assert.deepEqual(M.up.rows.map(r => [r.symbol, r.movePct, r.desk?.premiumBps ?? null]), [['ANT', 7.5, -8], ['NVDAx', 2.4, -10.75], ['SPYx', 0.4, -40]]); assert.deepEqual(M.down.rows.map(r => [r.symbol, r.movePct, r.desk?.premiumBps ?? null]), [['TSLAx', -3.8, 35], ['TSLAON', -3.5, null], ['SPLTx', -1.1, 12]]);
+  assert.deepEqual(M.counts, { onDesk: 5, offDesk: 1, desk: 6 }); assert.deepEqual([M.down.rows[1].mint, M.down.rows[1].marketCapUsd], [MINTS.TSLAon, 30_000_000], 'the mover the desk does not carry keeps its place in the order, with its mint and no gap'); assert.ok(!mv.text.includes(KEY));
+  const mega = up.calls.filter(c => c.path === '/coins/megafilter'); assert.equal(mega.length, 2); assert.ok(mega.every(c => c.headers['x-cg-pro-api-key'] === KEY && /asset_platform_id=solana/.test(c.query) && /category=tokenized-stock/.test(c.query)));
+  const week = (await get('/parity/movers?window=7d&min_volume=0')).body; assert.deepEqual([week.window, week.minVolumeUsd, week.up.rows.map(r => r.symbol), week.down.rows.map(r => r.symbol)], ['7d', 0, ['ANT', 'NVDAx', 'SPYx', 'SPLTx'], ['TSLAx', 'TSLAON']]);
+  for (const [q, code] of [['window=2d', 'BAD_WINDOW'], ['category=solana-meme-coins', 'BAD_CATEGORY'], ['min_volume=lots', 'BAD_VOLUME']]) { const x = await get(`/parity/movers?${q}`); assert.equal(x.status, 400, `${q}: ${x.text.slice(0, 200)}`); assert.equal(x.body.code, code); }
+  const offPic = await fetch(`${S.base}/api/logo?u=${encodeURIComponent(M.down.rows[1].image)}`).then(r => r.status).catch(() => 0); assert.notEqual(offPic, 403, 'the picture of a mover the desk does not carry is a known address too');
+  pass('the movers: three tokenized stocks rose and three fell over 24 hours, each on the desk with its gap beside its move, the one the desk does not carry in its place without one');
+
   const d = (await get('/parity/asset/NVDA')).body; assert.equal(d.row.symbol, 'NVDAx'); assert.equal(d.pools.length, 3); assert.equal(d.depth.buySideUsd, 1_660_000); assert.equal(d.candles.length, 48); assert.equal(d.trades.length, 6); assert.equal(d.rwa.id, 'nvda'); assert.equal(d.venues[0].venue, 'Kraken'); assert.deepEqual(d.errors, {});
   const t = (await get(`/parity/asset/${MINTS.TSLAx}`)).body; assert.deepEqual(t.rwa.siblings.map(s => [s.issuer, s.onBoard]), [['xStocks', true], ['Ondo', false]]); assert.equal((await get('/parity/asset/DOGE')).status, 404);
   pass('one token in full: pools, depth, candles, trades, the real-world-asset siblings, the venues; an unknown token is a 404');
@@ -77,15 +87,15 @@ try {
   pass(`the module is open in the studio's list, and the demo's Discount Window coin reads the desk: TSLAx shut by the cap${regular ? ', NVDAx and SPYx open' : `, the others by the session (${b.session.id})`}`);
 
   const wal = (await get(`/parity/wallet/${WALLET}`)).body; assert.deepEqual(wal.rows.map(r => r.symbol), ['SPYx', 'NVDAx']); assert.ok(wal.totals.gapUsd < 0); pass('a wallet: its tokenized stocks at the market and at par');
-  const st = (await get('/parity/status')).body; assert.equal(st.configured, true); assert.equal(st.demo, true); assert.equal(st.key.plan, 'Analyst'); assert.ok(st.usage.calls > 0); assert.equal(st.window.ready, true); assert.deepEqual([st.census.tokens, st.census.pools], [6, 9]);
-  for (const path of ['/parity', '/parity/status', '/parity/asset/NVDAx', `/parity/wallet/${WALLET}`]) assert.ok(!(await get(path)).text.includes(KEY), `${path} carries the key`); pass('the status names the plan and the budget, and no answer carries the key');
-  const cg = up.calls.filter(c => c.path.startsWith('/onchain') || c.path.startsWith('/rwas') || c.path === '/key'); assert.ok(cg.length > 0 && cg.every(c => c.headers['x-cg-pro-api-key'] === KEY && !c.query.includes(KEY))); pass(`${cg.length} requests reached the fixture upstream, every one with the key in its header and none with it in the URL`);
-  if (existsSync(join(root, 'dist', 'index.html'))) { for (const path of ['/parity', '/markets']) { const r = await fetch(S.base + path); assert.equal(r.status, 200, `${path}: ${r.status}`); assert.match(await r.text(), /<div id="root">/); } pass('the page is served at /parity'); } else console.log('NOTE the app is not built (npm run build): the page itself was not fetched');
+  const st = (await get('/parity/status')).body; assert.deepEqual(st.movers, { available: true, categories: ['tokenized-stock'], everySec: 120, tied: 5 }); assert.equal(st.configured, true); assert.equal(st.demo, true); assert.equal(st.key.plan, 'Analyst'); assert.ok(st.usage.calls > 0); assert.equal(st.window.ready, true); assert.deepEqual([st.census.tokens, st.census.pools], [6, 9]);
+  for (const path of ['/parity', '/parity/status', '/parity/movers', '/parity/asset/NVDAx', `/parity/wallet/${WALLET}`]) assert.ok(!(await get(path)).text.includes(KEY), `${path} carries the key`); pass('the status names the plan and the budget, and no answer carries the key');
+  const cg = up.calls.filter(c => c.path.startsWith('/onchain') || c.path.startsWith('/rwas') || c.path.startsWith('/coins/') || c.path === '/key'); assert.ok(cg.length > 0 && cg.every(c => c.headers['x-cg-pro-api-key'] === KEY && !c.query.includes(KEY))); pass(`${cg.length} requests reached the fixture upstream, every one with the key in its header and none with it in the URL`);
+  if (existsSync(join(root, 'dist', 'index.html'))) { for (const path of ['/parity', '/parity/movers', '/markets']) { const r = await fetch(S.base + path); assert.equal(r.status, 200, `${path}: ${r.status}`); assert.match(await r.text(), /<div id="root">/); } pass('the page is served at /parity'); } else console.log('NOTE the app is not built (npm run build): the page itself was not fetched');
 
   // a server without a key: the desk is off, says why, and invents nothing
   const S2 = await start({ PARITY_STOCKS_URL: up.env.PARITY_STOCKS_URL }, await freePort()); assert.ok(S2.logs.join('').includes('[parity] off: COINGECKO_API_KEY is not set'));
   const off = await call(S2.base, 'GET', '/api/solana/parity'); assert.equal(off.status, 200); assert.equal(off.body.live, false); assert.equal(off.body.code, 'NO_KEY'); assert.equal(off.body.rows, undefined); assert.match(off.body.reason, /COINGECKO_API_KEY/);
-  assert.equal((await call(S2.base, 'GET', '/api/solana/parity/asset/NVDAx')).body.live, false); assert.equal((await call(S2.base, 'GET', '/api/solana/parity/status')).body.configured, false);
+  assert.equal((await call(S2.base, 'GET', '/api/solana/parity/asset/NVDAx')).body.live, false); const mvOff = (await call(S2.base, 'GET', '/api/solana/parity/movers')).body; assert.deepEqual([mvOff.live, mvOff.code, mvOff.up], [false, 'NO_KEY', undefined]); assert.equal((await call(S2.base, 'GET', '/api/solana/parity/status')).body.configured, false);
   const mod2 = (await call(S2.base, 'GET', '/api/solana/quotes')).body.economics.modes.list.window; assert.equal(mod2.soon, true); assert.match(mod2.why, /switched off on this server/); const coin2 = (await call(S2.base, 'GET', `/api/solana/parity/window/${PARV}`)).body; assert.equal(coin2.now, null); assert.match(coin2.nowError, /COINGECKO_API_KEY/); assert.equal(coin2.ready.ready, false);
   pass('without a key the desk is off: live false, the reason, and not one number; the Discount Window is locked in the studio and the page of its coin says why');
 

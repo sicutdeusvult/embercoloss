@@ -1,5 +1,5 @@
 import { apiUrl, config } from './config'
-import type { ParityAsset, ParityBoard, ParityBuy, ParityOff, ParityRefusal, ParitySize, ParityStatus, ParityWallet, WindowSim, WindowView } from './parity'
+import type { ParityAsset, ParityBoard, ParityBuy, ParityMovers, ParityMoversOff, ParityOff, ParityRefusal, ParitySize, ParityStatus, ParityWallet, WindowSim, WindowView } from './parity'
 import type { BasisBoard, BasisMarket, BasisOff, BasisOpen, BasisQuote, BasisRefusal, BasisWallet, CarryRank, CarrySim } from './basis'
 
 export type Mode = 'keep' | 'split' | 'holders' | 'burn' | 'lotto' | 'dip' | 'bounty' | 'lp' | 'booster' | 'perp' | 'predict' | 'sister' | 'diamond' | 'vault' | 'deep' | 'basket' | 'fomo' | 'xmoney' | 'gacha' | 'ghost' | 'veil' | 'redpacket' | 'blackout' /* 🧧🌑 Red Packet and Blackout: paid through Solana Privacy Rings */ | 'wall' | 'bedrock' | 'farm' | 'citadel' /* ⛏ the four modules on Meteora DLMM Pro */
@@ -324,6 +324,8 @@ export const api = {
   },
   parityWindow: (q: { assets: string[]; pot: number; capBps: number; sessions: string }) => j<WindowSim | ParityOff>(`/api/solana/parity/window?assets=${encodeURIComponent(q.assets.join(','))}&pot=${q.pot}&cap=${q.capBps}&sessions=${encodeURIComponent(q.sessions)}`),
   parityWindowOf: (pool: string, potUsd = 0) => j<WindowView>(`/api/solana/parity/window/${encodeURIComponent(pool)}${potUsd > 0 ? `?pot=${Math.round(potUsd * 100) / 100}` : ''}`),
+  /* 🧲 the tokenized stocks on Solana that moved the most over a window, both ways (Coingecko's megafilter for coins), each with the desk's gap beside its move */
+  parityMovers: (q: { window: string; minVolume: number; category?: string }) => j<ParityMovers | ParityMoversOff | ParityOff>(`/api/solana/parity/movers?window=${encodeURIComponent(q.window)}&min_volume=${Math.max(0, Math.round(q.minVolume))}${q.category ? `&category=${encodeURIComponent(q.category)}` : ''}`),
   parityWallet: (address: string) => j<ParityWallet | ParityOff>(`/api/solana/parity/wallet/${encodeURIComponent(address)}`),
   parityStatus: () => j<ParityStatus>('/api/solana/parity/status'),
   /* 📐 Basis: every Phoenix perp against its index, the ticket and the guarded open (solana/basis-http.mjs). No key: the board answers `live: false` only when Phoenix cannot be reached */

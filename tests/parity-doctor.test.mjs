@@ -13,17 +13,19 @@ import { KEY, UNIVERSE } from './helpers/parity-fixtures.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)); const data = mkdtempSync(join(tmpdir(), 'parity-doctor-')); process.on('exit', () => { try { rmSync(data, { recursive: true, force: true }); } catch {} });
 /** The requests that went to the fake Coingecko (the upstream records paths without their /api/v3 prefix). */
-const toCoingecko = up => up.calls.filter(c => c.path.startsWith('/onchain') || c.path.startsWith('/rwas') || c.path === '/key' || c.path === '/ping');
+const toCoingecko = up => up.calls.filter(c => c.path.startsWith('/onchain') || c.path.startsWith('/rwas') || c.path.startsWith('/coins/') || c.path === '/key' || c.path === '/ping');
 const run = (args, env) => new Promise(resolve => { const c = spawn(process.execPath, ['scripts/parity-doctor.mjs', ...args], { cwd: root, env: { PATH: process.env.PATH, HOME: process.env.HOME, EMBER_NO_ENV_FILE: '1', DATA_DIR: data, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = ''; c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { err += d; }); c.on('exit', code => resolve({ code, out, err })); });
 
 test('the doctor walks the whole desk on the fixture upstream, warns in words about what it could not reach, and never prints the key', async () => {
   const up = await startUpstream(); try {
     const r = await run([], { ...up.env, EMBER_WINDOW: '1' }); assert.equal(r.code, 0, r.out + r.err);
-    for (const name of ['key', 'ping', 'plan', 'directory', 'board', 'prices', 'pools', 'basis', 'multipliers', 'reference', 'cross-check', 'shapes', 'asset', 'size', 'window', 'usage', 'no key']) assert.match(r.out, new RegExp(`^  PASS  ${name.padEnd(12)} `, 'm'), `${name}\n${r.out}`);
+    for (const name of ['key', 'ping', 'plan', 'directory', 'board', 'prices', 'pools', 'basis', 'multipliers', 'reference', 'cross-check', 'shapes', 'asset', 'size', 'window', 'categories', 'movers', 'usage', 'no key']) assert.match(r.out, new RegExp(`^  PASS  ${name.padEnd(12)} `, 'm'), `${name}\n${r.out}`);
     assert.match(r.out, /6 of 6 tokens priced against their share/); assert.match(r.out, /Coingecko reports the raw pool price .* measured on 4 tokens/); assert.match(r.out, /median 0\.0 bps apart/); assert.match(r.out, /NVDAx \$156\.29 raw · ×1\.001701 · share \$156\.03 vs NVDA \$156\.19/);
     // the three pool endpoints, read raw: what each really sends, in the reference pages' own terms
     assert.match(r.out, /6 of 6 tokens counted in full on this first board .* 9 pools read by address in 1 request\(s\) · 0 tokens stand on their deepest pool/);
     assert.match(r.out, /tokens\/multi: 1 pool per token \(composition yes, trade time yes, fee no\) · page of pools: 1 listed \(composition no, trade time no, fee no, trade counts yes\) · pools by address: 1 of 1 \(composition yes, fee yes, trade time no\)/);
+    // the movers: the category the desk reads them from is one Coingecko lists, and what the megafilter sent is what was asked for
+    assert.match(r.out, /^  PASS  categories   3 categories at Coingecko · the movers read tokenized-stock \("Tokenized Stock"\)$/m); assert.match(r.out, /^  PASS  movers       3 rose and 3 fell over 24 hours among the tokenized stocks on Solana that traded \$10,000 or more · the biggest rise ANT \+7\.5% \(gap −8\.0 bps\) · the biggest fall TSLAx -3\.8% \(gap \+35 bps\) · 5 of the 6 movers listed are on the desk$/m);
     assert.match(r.out, /^  WARN  key .*not at Coingecko/m, 'a base that is not Coingecko\'s is said, not hidden'); assert.match(r.out, /^  (WARN|PASS)  quote /m); assert.match(r.out, /^  SKIP  wallet /m); assert.match(r.out, /the module is open for launches/);
     assert.ok(!r.out.includes(KEY) && !r.err.includes(KEY), 'the key is in nothing the doctor printed'); assert.ok(toCoingecko(up).length > 20 && toCoingecko(up).every(c => c.headers['x-cg-pro-api-key'] === KEY && !c.query.includes(KEY)), 'and it travelled in the header only');
     const j = await run(['--json', '--wallet', '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'], up.env); assert.equal(j.code, 0, j.out + j.err); const doc = JSON.parse(j.out); assert.equal(doc.ok, true); assert.equal(doc.fails, 0);
@@ -50,4 +52,12 @@ test('on a Demo key the doctor passes without asking for what a Demo key does no
 
 test('without a key the doctor stops at once and says what to set', async () => {
   const r = await run([], { COINGECKO_API_KEY: '' }); assert.equal(r.code, 1); assert.match(r.out, /^  FAIL  key .*COINGECKO_API_KEY is not set/m); assert.ok(!/PASS  ping/.test(r.out));
+});
+
+test('the doctor says when the movers\' category is not one Coingecko lists, and skips the megafilter on a Demo key', async () => {
+  const up = await startUpstream(); try {
+    const r = await run([], { ...up.env, PARITY_MOVERS_CATEGORIES: 'tokenised-stocks' }); assert.equal(r.code, 1, r.out + r.err); assert.match(r.out, /^  FAIL  categories .*Coingecko lists no category with the id "tokenised-stocks": set PARITY_MOVERS_CATEGORIES to ids from its list \(those with "stock" in the name: tokenized-stock, xstocks-ecosystem\)$/m);
+    assert.match(r.out, /^  WARN  movers       0 rose and 0 fell .*no tokenized stock passed/m); assert.ok(!r.out.includes(KEY));
+    const before = up.calls.length; const d = await run([], { ...up.env, COINGECKO_API_PLAN: 'demo' }); assert.match(d.out, /^  SKIP  movers       a Demo key: the megafilter is for paid plans \(Analyst and above\)/m); assert.ok(!/^  \w+  categories /m.test(d.out)); assert.ok(!up.calls.slice(before).some(c => c.path === '/coins/megafilter' || c.path === '/coins/categories/list'), 'not one request for it');
+  } finally { await up.close(); }
 });

@@ -13,6 +13,7 @@
 //   - on a failure, the last good answer for that URL when it is still inside its stale window (the answer says so: `stale: true`)
 //   - 429 and 5xx are retried with backoff (Retry-After is honoured); other 4xx are not: they are the caller's mistake or the plan's limit
 //   - a count of what was spent, by endpoint family, for the status route
+//   - the `total` header of a paged answer (the megafilter's count of matching coins), kept with the answer it came with
 //
 // The response shapes below follow Coingecko's own TypeScript SDK (@coingecko/coingecko-typescript 9.1.0, generated from their OpenAPI
 // file): every field this file reads is named there. The wrappers turn the JSON:API envelopes into flat rows and never invent a value:
@@ -50,11 +51,12 @@ async function takeToken(rpm, maxWaitMs) {
   bucket.tokens -= 1; await _deps.sleep(wait); return wait;
 }
 const cache = new Map(); const inflight = new Map(); const CACHE_MAX = 4000; const notCovered = new Map(); /* pools Coingecko keeps no liquidity events for (poolLiquidityEvents) */
+const mintsMemo = { at: 0, map: null }; /* the coin ids with a token on Solana, as a Map, built once per answer (coinSolanaMints) */
 const meter = { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 };
-const family = path => path.startsWith('/onchain/') ? (path.includes('/ohlcv/') ? 'onchain ohlcv' : path.includes('/trades') ? 'onchain trades' : path.includes('/pools') ? 'onchain pools' : path.includes('/wallets/') ? 'onchain wallets' : 'onchain tokens') : path.startsWith('/rwas') ? 'rwa' : path === '/key' ? 'key' : path.split('/')[1] || 'other';
+const family = path => path === '/coins/megafilter' ? 'megafilter' : path.startsWith('/onchain/') ? (path.includes('/ohlcv/') ? 'onchain ohlcv' : path.includes('/trades') ? 'onchain trades' : path.includes('/pools') ? 'onchain pools' : path.includes('/wallets/') ? 'onchain wallets' : 'onchain tokens') : path.startsWith('/rwas') ? 'rwa' : path === '/key' ? 'key' : path.split('/')[1] || 'other';
 export function cgUsage() { return { ...meter, byFamily: { ...meter.byFamily }, cached: cache.size, budget: { rpm: bucket.rpm || cgConfig().rpm, available: bucket.tokens === null ? null : Math.floor(bucket.tokens) } }; }
 /** Forget everything (tests, and the operator's refresh). */
-export function cgReset() { cache.clear(); inflight.clear(); notCovered.clear(); bucket.tokens = null; Object.assign(meter, { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 }); }
+export function cgReset() { cache.clear(); inflight.clear(); notCovered.clear(); mintsMemo.at = 0; mintsMemo.map = null; bucket.tokens = null; Object.assign(meter, { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 }); }
 
 /** Words a visitor may read: never the key, whatever the upstream echoed back. Pure. */
 export function scrub(text, key = cgConfig().key) { let s = String(text ?? ''); if (key) s = s.split(key).join('[key]'); return s.replace(/x_cg_(pro|demo)_api_key=[^&\s"']+/gi, 'x_cg_$1_api_key=[key]').replace(/CG-[A-Za-z0-9]{16,}/g, '[key]').slice(0, 300); }
@@ -69,15 +71,18 @@ export function upstreamReason(body) {
 const qs = params => Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== '').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
 
 /**
- * GET one Coingecko path. Answers { body, at, cached, stale }.
+ * GET one Coingecko path. Answers { body, at, cached, stale, total }.
  *   ttlMs    how long an answer is fresh (served from memory, no request)
  *   staleMs  how long past that an answer may still be served when the request fails (0: never)
  *   maxWaitMs how long this caller is willing to wait for the minute budget
+ *   shape    a function the answer goes through before it is kept: a very large answer (the list of every coin) is kept as the part
+ *            that is read from it, not whole. One shape per path: the kept answer is the shaped one for every caller of that URL
+ * `total` is Coingecko's `total` response header as a number (the megafilter sends how many coins match there), null when none came.
  */
-export async function cgGet(path, params = {}, { ttlMs = 30_000, staleMs = 0, timeoutMs = 9000, maxWaitMs = 8000, retries = 2 } = {}) {
+export async function cgGet(path, params = {}, { ttlMs = 30_000, staleMs = 0, timeoutMs = 9000, maxWaitMs = 8000, retries = 2, shape = null } = {}) {
   const cfg = cgConfig(); if (!cfg.configured) throw new CgError('COINGECKO_API_KEY is not set on this server', { status: 503, code: 'NO_KEY', path });
   const q = qs(params); const id = `${cfg.base}${path}${q ? `?${q}` : ''}`; const now = _deps.now(); const hit = cache.get(id);
-  if (hit && now - hit.at < ttlMs) { meter.cacheHits++; return { body: hit.body, at: hit.at, cached: true, stale: false }; }
+  if (hit && now - hit.at < ttlMs) { meter.cacheHits++; return { body: hit.body, at: hit.at, cached: true, stale: false, total: hit.total ?? null }; }
   if (inflight.has(id)) return inflight.get(id);
   const run = (async () => {
     if (!meter.startedAt) meter.startedAt = now; let lastErr = null;
@@ -96,7 +101,8 @@ export async function cgGet(path, params = {}, { ttlMs = 30_000, staleMs = 0, ti
         }
         if (body === null) throw new CgError('Coingecko answered with something that is not JSON', { status: res.status, code: 'NOT_JSON', path, retryable: false });
         const at = _deps.now(); if (cache.size >= CACHE_MAX) { const cut = at - 3_600_000; for (const [k, v] of cache) if (v.at < cut) cache.delete(k); if (cache.size >= CACHE_MAX) cache.clear(); }
-        cache.set(id, { body, at }); meter.ok++; meter.lastOkAt = at; return { body, at, cached: false, stale: false };
+        const total = num(res.headers?.get?.('total')); const kept = typeof shape === 'function' ? shape(body) : body;
+        cache.set(id, { body: kept, at, total }); meter.ok++; meter.lastOkAt = at; return { body: kept, at, cached: false, stale: false, total };
       } catch (e) {
         lastErr = e instanceof CgError ? e : new CgError(scrub(e?.message || e, cfg.key), { path, retryable: false });
         if (lastErr.retryable && lastErr.code !== 'LOCAL_BUDGET' && attempt < retries) { meter.retried++; await _deps.sleep(Math.min(8000, 500 * 2 ** attempt)); continue; }
@@ -104,7 +110,7 @@ export async function cgGet(path, params = {}, { ttlMs = 30_000, staleMs = 0, ti
       }
     }
     meter.errors++; meter.lastError = `${path}: ${lastErr?.message || 'failed'}`.slice(0, 240); meter.lastErrorAt = _deps.now();
-    if (hit && staleMs > 0 && _deps.now() - hit.at < ttlMs + staleMs) { meter.staleServed++; return { body: hit.body, at: hit.at, cached: true, stale: true, error: lastErr.message }; }
+    if (hit && staleMs > 0 && _deps.now() - hit.at < ttlMs + staleMs) { meter.staleServed++; return { body: hit.body, at: hit.at, cached: true, stale: true, error: lastErr.message, total: hit.total ?? null }; }
     throw lastErr;
   })().finally(() => inflight.delete(id));
   inflight.set(id, run); return run;
@@ -378,6 +384,102 @@ export async function walletBalances(address, { networks = NETWORK, perPage = 10
     if (list.length < per) break;
   }
   return { address: String(first?.wallet_address || address), totalUsd: num(first?.total_value_usd), holdings, at: Math.floor(at / 1000) };
+}
+
+// ---------------------------------------------------------------- 🧲 the megafilter for coins (docs.coingecko.com/reference/coins-megafilter, read on 11 December 2026)
+// One request that screens every coin Coingecko lists: by category, exchange or chain, between bounds of market cap, 24-hour volume,
+// price, fully diluted valuation, the share of the supply that circulates (market cap over FDV) and the price change over a window,
+// in any of twenty orders. Twenty coins a page, the count of all that match in the `total` response header. Paid plans only (Analyst
+// and above; the Demo plan does not carry it), on pro-api.coingecko.com. Every bound and every order is in US dollars whatever
+// `vs_currency` says, bounds are inclusive, and a filter by chain leaves out the chain's own coin. The answer names a coin by its
+// Coingecko id and carries no address, so a coin is tied to its Solana mint by the list of coins (coinSolanaMints).
+export const MEGAFILTER = Object.freeze({
+  perPage: 20,
+  /** the windows a price change can be filtered and ordered by */
+  durations: Object.freeze(['1h', '24h', '7d', '14d', '30d']),
+  /** the windows whose price change the answer can carry */
+  changes: Object.freeze(['1h', '24h', '7d', '14d', '30d', '200d', '1y']),
+  orders: Object.freeze(['market_cap_desc', 'market_cap_asc', 'volume_desc', 'volume_asc', 'fdv_desc', 'fdv_asc', 'market_cap_fdv_ratio_desc', 'market_cap_fdv_ratio_asc', 'price_desc', 'price_asc',
+    ...['1h', '24h', '7d', '14d', '30d'].flatMap(d => [`price_change_percentage_${d}_desc`, `price_change_percentage_${d}_asc`])]),
+});
+const SLUG = /^[a-z0-9][a-z0-9._-]{0,79}$/; const MONEY = [['marketCap', 'market_cap_usd', 'market cap'], ['volume', 'volume_usd', '24-hour volume'], ['price', 'price_usd', 'price'], ['fdv', 'fdv_usd', 'fully diluted valuation']];
+const given = v => v !== undefined && v !== null && v !== '';
+/**
+ * A screen in this file's words, turned into the megafilter's own query. Pure. Answers { params, errors }: `errors` says in words what
+ * the endpoint would refuse (or quietly misread), so nothing is sent that is not a filter Coingecko documents.
+ *   category, exchange, platform        Coingecko's ids (/coins/categories/list, /exchanges/list, /asset_platforms)
+ *   marketCapMin/Max, volumeMin/Max, priceMin/Max, fdvMin/Max      US dollars
+ *   floatMin/Max                        market cap over FDV, 0 to 1: the share of the fully diluted supply that circulates
+ *   changeMin/Max with changeDuration   percent over '1h' | '24h' | '7d' | '14d' | '30d' (the duration is required with either bound)
+ *   order                               one of MEGAFILTER.orders (default: market_cap_desc)
+ *   page                                1 and up, twenty coins each
+ *   changes                             the windows whose price change the answer should carry (the filter's and the order's are added)
+ *   sparkline                           the last seven days of prices with each coin
+ */
+export function megafilterParams(f = {}) {
+  const errors = []; const params = { vs_currency: 'usd' };
+  for (const [key, to, what] of [['category', 'category', 'category'], ['exchange', 'exchange_id', 'exchange'], ['platform', 'asset_platform_id', 'chain']]) { if (!given(f[key])) continue; const v = String(f[key]).trim().toLowerCase(); if (SLUG.test(v)) params[to] = v; else errors.push(`${what}: "${String(f[key]).slice(0, 40)}" is not a Coingecko id`); }
+  for (const [key, to, what] of MONEY) {
+    const lo = given(f[`${key}Min`]) ? Number(f[`${key}Min`]) : null, hi = given(f[`${key}Max`]) ? Number(f[`${key}Max`]) : null;
+    for (const [v, side] of [[lo, 'min'], [hi, 'max']]) { if (v === null) continue; if (!Number.isFinite(v) || v < 0) errors.push(`${what}: the ${side === 'min' ? 'lower' : 'upper'} bound is not an amount in US dollars`); else params[`${to}_${side}`] = v; }
+    if (lo !== null && hi !== null && Number.isFinite(lo) && Number.isFinite(hi) && lo > hi) errors.push(`${what}: the lower bound is above the upper one`);
+  }
+  { const lo = given(f.floatMin) ? Number(f.floatMin) : null, hi = given(f.floatMax) ? Number(f.floatMax) : null;
+    for (const [v, side] of [[lo, 'min'], [hi, 'max']]) { if (v === null) continue; if (!Number.isFinite(v) || v < 0 || v > 1) errors.push('float: market cap over FDV runs from 0 to 1'); else params[`market_cap_fdv_ratio_${side}`] = v; }
+    if (lo !== null && hi !== null && Number.isFinite(lo) && Number.isFinite(hi) && lo > hi) errors.push('float: the lower bound is above the upper one'); }
+  const windows = new Set();
+  { const lo = given(f.changeMin) ? Number(f.changeMin) : null, hi = given(f.changeMax) ? Number(f.changeMax) : null; const d = String(f.changeDuration || '').trim();
+    if (lo !== null || hi !== null) {
+      if (!MEGAFILTER.durations.includes(d)) errors.push(`price change: say over which window (${MEGAFILTER.durations.join(', ')})`); else { params.price_change_percentage_duration = d; windows.add(d); }
+      for (const [v, side] of [[lo, 'min'], [hi, 'max']]) { if (v === null) continue; if (!Number.isFinite(v) || v < -100) errors.push(`price change: the ${side === 'min' ? 'lower' : 'upper'} bound is not a percentage`); else params[`price_change_percentage_${side}`] = v; }
+      if (lo !== null && hi !== null && Number.isFinite(lo) && Number.isFinite(hi) && lo > hi) errors.push('price change: the lower bound is above the upper one');
+    } }
+  if (given(f.order)) { const o = String(f.order).trim(); if (MEGAFILTER.orders.includes(o)) { params.order = o; const m = /^price_change_percentage_(\w+?)_(?:asc|desc)$/.exec(o); if (m) windows.add(m[1]); } else errors.push(`order: "${o.slice(0, 40)}" is not one of the megafilter's orders`); }
+  if (given(f.page)) { const n = Number(f.page); if (Number.isInteger(n) && n >= 1 && n <= 5000) { if (n > 1) params.page = n; } else errors.push('page: a whole number from 1 up'); }
+  for (const w of Array.isArray(f.changes) ? f.changes : given(f.changes) ? String(f.changes).split(',') : []) { const d = String(w).trim(); if (!d) continue; if (MEGAFILTER.changes.includes(d)) windows.add(d); else errors.push(`price change: "${d.slice(0, 12)}" is not a window the answer can carry (${MEGAFILTER.changes.join(', ')})`); }
+  if (windows.size) params.price_change_percentage = MEGAFILTER.changes.filter(d => windows.has(d)).join(','); /* the filter only filters: the figure comes back only when it is asked for too */
+  if (f.sparkline) params.sparkline = 'true';
+  return { params, errors };
+}
+/** One coin of the megafilter's answer, flat. `changePct` holds the windows that came back and only those. Pure. */
+export function megafilterCoin(x) {
+  const changePct = {}; for (const d of MEGAFILTER.changes) { const v = num(x?.[`price_change_percentage_${d}_in_currency`]); if (v !== null) changePct[d] = v; } if (changePct['24h'] === undefined && num(x?.price_change_percentage_24h) !== null) changePct['24h'] = num(x.price_change_percentage_24h);
+  const spark = Array.isArray(x?.sparkline_in_7d?.price) ? x.sparkline_in_7d.price.map(num).filter(v => v !== null) : null;
+  return { id: String(x?.id || ''), symbol: String(x?.symbol || '').toUpperCase(), name: String(x?.name || ''), image: /^https:\/\//i.test(String(x?.image || '')) ? String(x.image) : '', rank: num(x?.market_cap_rank),
+    priceUsd: num(x?.current_price), marketCapUsd: num(x?.market_cap), fdvUsd: num(x?.fully_diluted_valuation), volume24hUsd: num(x?.total_volume), floatRatio: num(x?.market_cap_fdv_ratio),
+    high24hUsd: num(x?.high_24h), low24hUsd: num(x?.low_24h), circulating: num(x?.circulating_supply), totalSupply: num(x?.total_supply), maxSupply: num(x?.max_supply),
+    athUsd: num(x?.ath), athChangePct: num(x?.ath_change_percentage), athAt: unix(x?.ath_date), changePct, sparkline: spark && spark.length ? spark : null, updatedAt: unix(x?.last_updated) };
+}
+/**
+ * One page of the megafilter: the coins that pass a screen, in the order asked for. GET /coins/megafilter
+ * Answers { coins, page, perPage, total, pages, more, at, stale }. `total` is the count of every coin that matches (Coingecko's
+ * `total` header), null when the header did not come: `more` then goes by whether the page came back full.
+ * Throws a CgError before any request is spent when the screen holds something the endpoint does not take (code BAD_FILTER, 400) or
+ * when this server's key is on the Demo plan, which does not carry the endpoint (code PLAN, 403).
+ */
+export async function coinsMegafilter(filters = {}, { ttlMs = 120_000, staleMs = 900_000, ...rest } = {}) {
+  const path = '/coins/megafilter'; const cfg = cgConfig();
+  const { params, errors } = megafilterParams(filters); if (errors.length) throw new CgError(errors.join('; '), { status: 400, code: 'BAD_FILTER', path });
+  if (cfg.configured && cfg.plan === 'demo') throw new CgError("Coingecko's megafilter for coins is for paid plans (Analyst and above): the Demo plan does not carry it", { status: 403, code: 'PLAN', path });
+  const r = await cgGet(path, params, { ttlMs, staleMs, ...rest }); if (!Array.isArray(r.body)) throw new CgError('Coingecko sent something that is not a list of coins', { status: 502, code: 'SHAPE', path });
+  const coins = r.body.map(megafilterCoin).filter(c => c.id); const page = params.page || 1; const total = r.total ?? null;
+  return { coins, page, perPage: MEGAFILTER.perPage, total, pages: total === null ? null : Math.max(1, Math.ceil(total / MEGAFILTER.perPage)), more: total === null ? r.body.length >= MEGAFILTER.perPage : page * MEGAFILTER.perPage < total, at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+/**
+ * Every coin on coingecko.com that has a token on Solana: its mint by its coin id. GET /coins/list?include_platform=true
+ * The megafilter names coins by id, and this is what ties an id to an address without a request per coin. The answer is one large
+ * list of every coin on every chain; what is kept of it is the Solana part alone, for half a day (a week when Coingecko cannot be
+ * asked again). A coin listed since the last read is not in it yet: coinSolanaMint reads that one coin.
+ */
+export async function coinSolanaMints({ ttlMs = 43_200_000, staleMs = 7 * 86_400_000, timeoutMs = 25_000, ...rest } = {}) {
+  const r = await cgGet('/coins/list', { include_platform: 'true' }, { ttlMs, staleMs, timeoutMs, shape: body => { const solana = {}; for (const c of Array.isArray(body) ? body : []) { const id = String(c?.id || ''), mint = String(c?.platforms?.solana || ''); if (id && mint) solana[id] = mint; } return { solana }; }, ...rest });
+  if (mintsMemo.at !== r.at || !mintsMemo.map) { mintsMemo.map = new Map(Object.entries(r.body?.solana || {})); mintsMemo.at = r.at; }
+  return { byId: mintsMemo.map, at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
+}
+/** Coingecko's coin categories, by id and name (what the megafilter's `category` takes). GET /coins/categories/list */
+export async function coinCategories({ ttlMs = 21_600_000, staleMs = 7 * 86_400_000, ...rest } = {}) {
+  const r = await cgGet('/coins/categories/list', {}, { ttlMs, staleMs, ...rest });
+  return { categories: (Array.isArray(r.body) ? r.body : []).map(c => ({ id: String(c?.category_id || ''), name: String(c?.name || '') })).filter(c => c.id), at: Math.floor(r.at / 1000), stale: Boolean(r.stale) };
 }
 
 // ---------------------------------------------------------------- real-world assets

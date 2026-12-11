@@ -402,11 +402,129 @@ export async function lens(input, ctx = {}) {
  * Something to point Lens at when nothing was scanned: the tokens trending on Solana, or the pools that opened last (Coingecko's own
  * lists). One row a token, never what coins are priced in. The rows carry no verdict: a token is read when it is opened.
  */
-export async function lensFeed(kind = 'trending', { duration = '1h', limit = 20 } = {}, ctx = {}) {
+export async function lensFeed(kind = 'trending', { duration = '1h', limit = 20, screen = null } = {}, ctx = {}) {
+  if (kind === 'screen') return lensScreen(screen || {}, ctx); /* the tokens that pass a screen (the megafilter): further down */
   const quick = { timeoutMs: 6000, retries: 1 }; const fresh = kind === 'new'; const r = fresh ? await CG.newPools({ quotes: QUOTES, ...quick }) : await CG.trendingPools({ quotes: QUOTES, duration, ...quick }); const seen = new Set(); const rows = [];
   for (const p of r.pools) { const t = p.token; if (!t?.mint || QUOTES.includes(t.mint) || seen.has(t.mint)) continue; seen.add(t.mint); const tx = CG.txForToken(p).h1;
     rows.push({ mint: t.mint, symbol: t.symbol, name: t.name, image: t.image, pool: p.address, dex: p.dexName || p.dex, priceUsd: p.priceUsd, liquidityUsd: p.reserveUsd, volume24hUsd: p.volumeUsd?.h24 ?? null, change1hPct: p.priceChangePct?.h1 ?? null, change24hPct: p.priceChangePct?.h24 ?? null, createdAt: p.createdAt, buys1h: tx?.buys ?? null, sells1h: tx?.sells ?? null }); if (rows.length >= Math.max(1, Math.min(40, limit))) break; }
   return { ok: true, ...(ctx.demo ? { demo: true } : {}), kind: fresh ? 'new' : 'trending', ...(fresh ? {} : { duration }), rows, attribution: attribution(), at: r.at, stale: r.stale };
 }
+
+// ---------------------------------------------------------------- 🧲 the screener: Coingecko's megafilter for coins, held to Solana
+// A third thing to read when nothing was scanned: not what trends and not what just opened, but the tokens that pass a screen one
+// chooses. Coingecko's megafilter (GET /coins/megafilter, a paid plan's endpoint: Analyst and above) screens every coin it lists by
+// market cap, 24-hour volume on every venue, FDV, the share of the supply that circulates and the price change over a window; here it
+// is always held to coins with a token on Solana. It names coins by id, so each is tied to its mint by Coingecko's list of coins,
+// and the dollars in its pools are read from the onchain side in one request for the page. A row carries no verdict, as in the other
+// feeds: a token is read when it is opened.
+// "On Solana" is Coingecko's word for a coin that has a token there, and many coins that trade elsewhere have a bridged token on
+// Solana that hardly anybody trades. The megafilter cannot see that (its volume and its market cap are the coin's, on every venue), so
+// a screen has one bound of its own on top: the dollars in the token's pools on Solana, $5,000 unless `liq_min` says otherwise. A token
+// under it is left out of the page and counted, like one with no pool at all.
+export const SCREEN = Object.freeze({ platform: CG.NETWORK, perPage: CG.MEGAFILTER.perPage, windows: CG.MEGAFILTER.durations, carries: Object.freeze(['1h', '24h', '7d', '30d']), liqMin: 5000 });
+export const SCREENS = Object.freeze([
+  { id: 'runners', title: 'Running today', blurb: 'Up 15% or more in 24 hours, with $250,000 or more traded and a market cap of $1 million or more.', filters: { changeDuration: '24h', changeMin: 15, volumeMin: 250_000, marketCapMin: 1_000_000, order: 'price_change_percentage_24h_desc' } },
+  { id: 'hour', title: 'This hour', blurb: 'Up 5% or more in the last hour, with $100,000 or more traded today.', filters: { changeDuration: '1h', changeMin: 5, volumeMin: 100_000, marketCapMin: 500_000, order: 'price_change_percentage_1h_desc' } },
+  { id: 'dips', title: 'Dips that still trade', blurb: 'Down 25% or more over 7 days, and $250,000 or more still traded today.', filters: { changeDuration: '7d', changeMax: -25, volumeMin: 250_000, marketCapMin: 2_000_000, order: 'volume_desc' } },
+  { id: 'small', title: 'Small caps that trade', blurb: 'A market cap between $1 million and $25 million, with $500,000 or more traded today.', filters: { marketCapMin: 1_000_000, marketCapMax: 25_000_000, volumeMin: 500_000, order: 'volume_desc' } },
+  { id: 'micro', title: 'Micro caps', blurb: 'A market cap between $100,000 and $1 million, with $50,000 or more traded today.', filters: { marketCapMin: 100_000, marketCapMax: 1_000_000, volumeMin: 50_000, order: 'volume_desc' } },
+  { id: 'float', title: 'Low float', blurb: '30% or less of the fully diluted supply circulates: the rest has yet to come to market.', filters: { floatMax: 0.3, marketCapMin: 5_000_000, order: 'fdv_desc' } },
+  { id: 'month', title: 'Up all month', blurb: 'Up 50% or more over 30 days, with $250,000 or more traded today.', filters: { changeDuration: '30d', changeMin: 50, volumeMin: 250_000, marketCapMin: 1_000_000, order: 'price_change_percentage_30d_desc' } },
+].map(x => Object.freeze({ ...x, filters: Object.freeze(x.filters) })));
+/** The bounds a caller may send, by the name each travels under: dollars, then percentages. */
+const SCREEN_AMOUNTS = [['mc_min', 'marketCapMin'], ['mc_max', 'marketCapMax'], ['vol_min', 'volumeMin'], ['vol_max', 'volumeMax'], ['fdv_min', 'fdvMin'], ['fdv_max', 'fdvMax'], ['price_min', 'priceMin'], ['price_max', 'priceMax']];
+const ORDER_WORDS = { market_cap: ['the largest first', 'the smallest first'], volume: ['the most traded first', 'the least traded first'], fdv: ['the largest FDV first', 'the smallest FDV first'], market_cap_fdv_ratio: ['the fullest float first', 'the thinnest float first'], price: ['the dearest first', 'the cheapest first'] };
+const WINDOW_WORDS = { '1h': 'the last hour', '24h': '24 hours', '7d': '7 days', '14d': '14 days', '30d': '30 days' };
+/** "250k", "1.5m", "2b" or a plain number, as a number; null for anything else. Pure. */
+export function amountOf(v) { const m = /^(-?\d+(?:\.\d+)?)\s*([kmb])?$/i.exec(String(v ?? '').trim().replace(/[$,_\s]/g, '')); if (!m) return null; const n = Number(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1); return Number.isFinite(n) ? n : null; }
+/** What a screen asks for, in words, a phrase a line: for a caption under the list. Pure. */
+export function screenWords(f = {}) {
+  const out = []; const span = (lo, hi, unit) => (lo !== undefined && hi !== undefined ? `${unit(lo)} to ${unit(hi)}` : lo !== undefined ? `${unit(lo)} or more` : `up to ${unit(hi)}`); const has = (a, b) => f[a] !== undefined || f[b] !== undefined;
+  if (f.category) out.push(`in the category ${f.category}`);
+  if (has('marketCapMin', 'marketCapMax')) out.push(`market cap ${span(f.marketCapMin, f.marketCapMax, money)}`);
+  if (has('volumeMin', 'volumeMax')) out.push(`${span(f.volumeMin, f.volumeMax, money)} traded in 24 hours`);
+  if (has('fdvMin', 'fdvMax')) out.push(`FDV ${span(f.fdvMin, f.fdvMax, money)}`);
+  if (has('priceMin', 'priceMax')) out.push(`price ${span(f.priceMin, f.priceMax, money)}`);
+  if (has('floatMin', 'floatMax')) out.push(`${span(f.floatMin, f.floatMax, v => pctText(v * 100))} of the fully diluted supply circulating`);
+  if (f.liqMin > 0) out.push(`${money(f.liqMin)} or more in its pools on Solana`);
+  if (has('changeMin', 'changeMax')) { const w = WINDOW_WORDS[f.changeDuration] || f.changeDuration; const sign = v => `${v > 0 ? '+' : ''}${pctText(v)}`;
+    out.push(f.changeMin !== undefined && f.changeMax !== undefined ? `between ${sign(f.changeMin)} and ${sign(f.changeMax)} over ${w}` : f.changeMin !== undefined ? (f.changeMin >= 0 ? `up ${pctText(f.changeMin)} or more over ${w}` : `no more than ${pctText(-f.changeMin)} down over ${w}`) : f.changeMax <= 0 ? `down ${pctText(-f.changeMax)} or more over ${w}` : `up no more than ${pctText(f.changeMax)} over ${w}`); }
+  const o = /^(.+)_(asc|desc)$/.exec(String(f.order || 'market_cap_desc')); const ch = o && /^price_change_percentage_(\w+)$/.exec(o[1]);
+  if (o) out.push(ch ? `${o[2] === 'desc' ? 'the biggest gain' : 'the biggest fall'} over ${WINDOW_WORDS[ch[1]] || ch[1]} first` : (ORDER_WORDS[o[1]] || ['', ''])[o[2] === 'desc' ? 0 : 1]);
+  return out.filter(Boolean);
+}
+/**
+ * What was asked for, as a screen: a preset by its id, bounds of one's own, or a preset with bounds laid over it. Pure.
+ *   preset                       one of SCREENS
+ *   mc_min, mc_max, vol_min, vol_max, fdv_min, fdv_max, price_min, price_max     US dollars ("250k", "1.5m" and "2b" are read too)
+ *   float_min, float_max         percent of the fully diluted supply that circulates (0 to 100)
+ *   change, change_min, change_max   the window ('1h', '24h', '7d', '14d', '30d') and the bounds in percent (-25 is 25% down)
+ *   liq_min                      the least its pools on Solana hold, in US dollars ($5,000 when not sent; 0 lists every token). Lens's
+ *                                own bound, applied to the page after Coingecko answered: the megafilter knows no such figure
+ *   category                     a Coingecko category id (GET /lens/screens?categories=1 lists them)
+ *   order, page                  one of the megafilter's orders; the page, twenty rows each
+ * Answers { preset, filters, errors }: `errors` holds, in words, everything that was not a filter.
+ */
+export function screenFilters(q = {}) {
+  const get = k => { const v = q?.[k]; return v === undefined || v === null ? '' : String(v).trim(); }; const errors = [];
+  const preset = get('preset') ? SCREENS.find(x => x.id === get('preset')) || null : null; if (get('preset') && !preset) errors.push(`preset: there is no screen called "${get('preset').slice(0, 24)}" (${SCREENS.map(x => x.id).join(', ')})`);
+  const f = { ...(preset?.filters || {}) };
+  for (const [name, to] of SCREEN_AMOUNTS) { const v = get(name); if (!v) continue; const n = amountOf(v); if (n === null || n < 0) errors.push(`${name}: "${v.slice(0, 16)}" is not an amount in US dollars`); else f[to] = n; }
+  for (const [name, to] of [['float_min', 'floatMin'], ['float_max', 'floatMax']]) { const v = get(name); if (!v) continue; const n = amountOf(v.replace(/%$/, '')); if (n === null || n < 0 || n > 100) errors.push(`${name}: a percentage from 0 to 100`); else f[to] = n / 100; }
+  for (const [name, to] of [['change_min', 'changeMin'], ['change_max', 'changeMax']]) { const v = get(name); if (!v) continue; const n = amountOf(v.replace(/%$/, '').replace(/^\+/, '')); if (n === null) errors.push(`${name}: "${v.slice(0, 16)}" is not a percentage`); else f[to] = n; }
+  if (get('change')) f.changeDuration = get('change');
+  { const v = get('liq_min'); const n = v ? amountOf(v) : SCREEN.liqMin; if (n === null || n < 0) errors.push(`liq_min: "${v.slice(0, 16)}" is not an amount in US dollars`); else f.liqMin = n; }
+  if (get('category')) f.category = get('category').toLowerCase(); if (get('order')) f.order = get('order'); if (get('page')) f.page = /^\d+$/.test(get('page')) ? Number(get('page')) : get('page');
+  f.platform = SCREEN.platform; f.changes = [...SCREEN.carries]; errors.push(...CG.megafilterParams(f).errors);
+  return { preset: preset?.id || '', filters: f, errors };
+}
+/**
+ * The tokens on Solana that pass a screen, twenty a page: Coingecko's megafilter for coins, each coin tied to its mint and to the
+ * dollars in its pools. Throws a LensError in words for a screen that is not one (400) and for a key the endpoint is not open to (403).
+ * A coin with no mint in Coingecko's records, or with no pool its onchain data knows, cannot be read here and is left out of the rows,
+ * and so is one whose pools on Solana hold less than the screen's floor: `leftOut` counts all three, so the list never looks complete
+ * when it is not.
+ */
+export async function lensScreen(q = {}, ctx = {}) {
+  const quick = { timeoutMs: 8000, retries: 1 }; const s = screenFilters(q); if (s.errors.length) throw new LensError(s.errors.join('; '), { status: 400, code: 'BAD_SCREEN' });
+  let r; try { r = await CG.coinsMegafilter(s.filters, { ttlMs: 120_000, staleMs: 900_000, ...quick }); }
+  catch (e) {
+    if (e instanceof CG.CgError && e.code === 'PLAN') throw new LensError("Screens read Coingecko's megafilter, which only a paid plan carries (Analyst and above), and this server's key is on the Demo plan. Trending and New work as they are.", { status: 403, code: 'PLAN' });
+    if (e instanceof CG.CgError && (e.status === 401 || e.status === 403)) throw new LensError(`Coingecko refused this server's key for the megafilter (${publicError(e)}): it is open to the Analyst plan and above. Trending and New work as they are.`, { status: 403, code: 'PLAN' });
+    throw e;
+  }
+  const gaps = [];
+  // a coin's id to its mint: Coingecko's list of coins (one large answer, kept half a day), and for a coin listed since then, the coin itself
+  let known = new Map(); try { known = (await bounded(CG.coinSolanaMints(), 7000, 'Coingecko\'s list of coins')).byId; } catch { /* the request goes on and fills the cache; this page asks coin by coin */ }
+  const late = new Map(); await Promise.all(r.coins.filter(c => !known.get(c.id)).slice(0, SCREEN.perPage).map(async c => { try { const one = await CG.coinSolanaMint(c.id, { timeoutMs: 6000, retries: 0 }); if (one.mint) late.set(c.id, one.mint); } catch { /* left out below, and counted */ } }));
+  const mintOf = c => known.get(c.id) || late.get(c.id) || ''; const withMint = r.coins.filter(c => isAddress(mintOf(c))); const noMint = r.coins.length - withMint.length;
+  // the onchain side of the page: what stands in each token's pools, and its deepest pool
+  let multi = null; if (withMint.length) { try { multi = await CG.tokensMulti(withMint.map(mintOf), { ttlMs: 60_000, ...quick }); } catch (e) { gaps.push(`The dollars in these tokens' pools could not be read just now (${publicError(e)}).`); } }
+  const rows = []; let noPool = 0, thin = 0; const floor = s.filters.liqMin || 0;
+  for (const c of withMint) {
+    const mint = mintOf(c); const t = multi?.tokens.get(mint); if (multi && !t) { noPool++; continue; } if (t && floor > 0 && !((t.reserveUsd ?? 0) >= floor)) { thin++; continue; } const top = t?.pools?.[0]; const tx = top ? CG.txForToken(top).h1 : null;
+    rows.push({ mint, symbol: c.symbol || t?.symbol || '', name: c.name || t?.name || '', image: c.image || t?.image || '', coingeckoId: c.id, rank: c.rank, pool: top?.address || '', dex: top?.dex || '', priceUsd: c.priceUsd ?? t?.priceUsd ?? null,
+      liquidityUsd: t ? t.reserveUsd : null, volume24hUsd: c.volume24hUsd, onchainVolume24hUsd: t?.volume24hUsd ?? null, marketCapUsd: c.marketCapUsd, fdvUsd: c.fdvUsd, floatPct: c.floatRatio === null ? null : round(c.floatRatio * 100, 1),
+      change1hPct: c.changePct['1h'] ?? null, change24hPct: c.changePct['24h'] ?? null, change7dPct: c.changePct['7d'] ?? null, change30dPct: c.changePct['30d'] ?? null, createdAt: top?.createdAt ?? null, buys1h: tx?.buys ?? null, sells1h: tx?.sells ?? null });
+  }
+  const preset = SCREENS.find(x => x.id === s.preset);
+  return { ok: true, ...(ctx.demo ? { demo: true } : {}), kind: 'screen', preset: s.preset, title: preset?.title || 'Your screen', words: screenWords(s.filters), rows, page: r.page, pages: r.pages, total: r.total, more: r.more, perPage: SCREEN.perPage,
+    leftOut: { noMint, noPool, thin }, liqMinUsd: floor, gaps, source: 'Coingecko megafilter (coins), held to Solana', attribution: attribution(), at: r.at, stale: r.stale };
+}
+/**
+ * What the app's screener needs before anything is asked: the screens on offer with what each asks for in words, the bounds a caller
+ * may send, and whether this server's key can use the megafilter at all. With `categories`, Coingecko's categories by id and name
+ * (a few hundred; `suggested` marks the ones that read like Solana's own corners, and a few sectors as a whole), or the reason they could not be read.
+ */
+export async function lensScreens({ categories = false } = {}, ctx = {}) {
+  const cfg = CG.cgConfig(_deps.env()); const available = cfg.configured && cfg.plan !== 'demo';
+  const out = { ok: true, live: cfg.configured, ...(ctx.demo ? { demo: true } : {}), available, reason: !cfg.configured ? 'This server has no Coingecko API key.' : available ? '' : "Coingecko's megafilter needs a paid plan (Analyst and above); this server's key is on the Demo plan.",
+    presets: SCREENS.map(x => ({ id: x.id, title: x.title, blurb: x.blurb, words: screenWords({ ...x.filters, liqMin: SCREEN.liqMin }) })), liqMinUsd: SCREEN.liqMin,
+    params: { amounts: [...SCREEN_AMOUNTS.map(([name]) => name), 'liq_min'], percents: ['float_min', 'float_max', 'change_min', 'change_max'], change: [...SCREEN.windows], orders: [...CG.MEGAFILTER.orders], category: true, page: true }, perPage: SCREEN.perPage, attribution: attribution() };
+  if (categories && cfg.configured) { try { const list = (await CG.coinCategories({ timeoutMs: 8000, retries: 1 })).categories; const near = /solana|pump\.?fun|bonk|believe|xstocks/i, sector = /^(meme|ai agents|depin|tokenized stock)$/i; /* Solana's own corners by name, and four sectors as a whole: "Base Meme" is neither */
+      out.categories = list.map(c => ({ id: c.id, name: c.name, ...(near.test(c.name) || near.test(c.id) || sector.test(c.name.trim()) ? { suggested: true } : {}) })).sort((a, b) => (Boolean(b.suggested) - Boolean(a.suggested)) || a.name.localeCompare(b.name)); } catch (e) { out.categories = []; out.categoriesError = publicError(e); } }
+  return out;
+}
+
 /** What the app's Lens screen needs before a scan: is Lens live here, and whose data stands behind it. Never the key. */
-export function lensStatus(ctx = {}) { const cfg = CG.cgConfig(_deps.env()); return { ok: true, live: cfg.configured, ...(ctx.demo ? { demo: true } : {}), plan: cfg.configured ? cfg.plan : '', reason: cfg.configured ? '' : 'This server has no Coingecko API key, so Lens has nothing to read. Set COINGECKO_API_KEY and restart.', attribution: attribution(), rules: RULES, usage: (() => { const u = CG.cgUsage(); return { calls: u.calls, errors: u.errors, cacheHits: u.cacheHits, lastError: u.lastError }; })() }; }
+export function lensStatus(ctx = {}) { const cfg = CG.cgConfig(_deps.env()); return { ok: true, live: cfg.configured, ...(ctx.demo ? { demo: true } : {}), plan: cfg.configured ? cfg.plan : '', reason: cfg.configured ? '' : 'This server has no Coingecko API key, so Lens has nothing to read. Set COINGECKO_API_KEY and restart.', attribution: attribution(), rules: RULES, screens: { available: cfg.configured && cfg.plan !== 'demo', presets: SCREENS.length }, usage: (() => { const u = CG.cgUsage(); return { calls: u.calls, errors: u.errors, cacheHits: u.cacheHits, lastError: u.lastError }; })() }; }

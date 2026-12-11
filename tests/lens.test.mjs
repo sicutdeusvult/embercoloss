@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as CG from '../solana/coingecko.mjs';
 import * as L from '../solana/lens.mjs';
-import { fakeFetch, KEY, MINTS, POOLS, NOW, UNIVERSE, USDC, WSOL, addr, pda, byId, chainOf, tradesOf } from './helpers/lens-fixtures.mjs';
+import { fakeFetch, KEY, MINTS, POOLS, NOW, UNIVERSE, OTHER_COINS, CATEGORIES, USDC, WSOL, addr, pda, byId, chainOf, tradesOf } from './helpers/lens-fixtures.mjs';
 
 const calls = []; let clock = NOW * 1000; let env = {};
 function setup({ fail = null, rpc = true, e = {}, universe = UNIVERSE } = {}) {
@@ -195,7 +195,110 @@ test('an Ember coin is read from Ember\'s own record, beside Coingecko or withou
 test('something to read when nothing was scanned: what trends, and what just opened', async () => {
   setup(); const tr = await L.lensFeed('trending', { duration: '6h', limit: 5 }, { demo: true }); assert.deepEqual([tr.kind, tr.duration, tr.demo, tr.rows.length, tr.attribution.fixture], ['trending', '6h', true, 5, true]); assert.deepEqual(tr.rows.map(r => r.symbol), ['BUSY', 'SOLID', 'RUGGY', 'CURVY', 'TWIN'], 'one row a token (SOLID has three pools), in Coingecko\'s order'); assert.match(calls[0].query, /duration=6h/);
   assert.deepEqual([tr.rows[2].mint, tr.rows[2].pool, tr.rows[2].dex, tr.rows[2].priceUsd, tr.rows[2].liquidityUsd, tr.rows[2].volume24hUsd, tr.rows[2].change24hPct, tr.rows[2].createdAt], [MINTS.RUGGY, POOLS['RUGGY-pool'], 'PumpSwap', 0.00012, 48_000, 310_000, -34, NOW - 5 * 3600]);
-  const nw = await L.lensFeed('new'); assert.deepEqual([nw.kind, nw.duration, nw.rows[0].symbol, nw.rows[1].symbol, nw.rows.length], ['new', undefined, 'FRESH', 'CURVY', 9]); assert.ok(nw.rows.every(r => !L.QUOTES.includes(r.mint))); assert.match((await L.lensFeed('trending', { duration: 'forever' }), calls[calls.length - 1].query), /duration=1h/);
+  const nw = await L.lensFeed('new'); assert.deepEqual([nw.kind, nw.duration, nw.rows[0].symbol, nw.rows[1].symbol, nw.rows.length], ['new', undefined, 'FRESH', 'CURVY', 14]); assert.ok(nw.rows.every(r => !L.QUOTES.includes(r.mint))); assert.match((await L.lensFeed('trending', { duration: 'forever' }), calls[calls.length - 1].query), /duration=1h/);
+});
+
+// ---------------------------------------------------------------- 🧲 the screener (Coingecko's megafilter for coins, held to Solana)
+const screenCall = () => calls.find(c => c.path === '/coins/megafilter'); const asked = c => Object.fromEntries(new URLSearchParams(c.query));
+test('a screen: the megafilter held to Solana, each coin tied to its mint and to the dollars in its pools', async () => {
+  setup(); const v = await L.lensScreen({ preset: 'runners' }, { demo: true });
+  // one request screens, one ties ids to mints, one reads the coin the list does not know yet, one reads the pools of the page
+  assert.deepEqual(paths(), ['/coins/megafilter', '/coins/list', '/coins/new-listing', '/onchain/networks/solana/tokens/multi/A,A,A']);
+  assert.deepEqual(asked(screenCall()), { vs_currency: 'usd', asset_platform_id: 'solana', market_cap_usd_min: '1000000', volume_usd_min: '250000', price_change_percentage_duration: '24h', price_change_percentage_min: '15', order: 'price_change_percentage_24h_desc', price_change_percentage: '1h,24h,7d,30d' });
+  assert.equal(screenCall().headers['x-cg-pro-api-key'], KEY); assert.ok(!JSON.stringify(v).includes(KEY));
+  assert.deepEqual([v.ok, v.demo, v.kind, v.preset, v.title, v.page, v.pages, v.total, v.more, v.perPage, v.stale, v.attribution.fixture, v.source], [true, true, 'screen', 'runners', 'Running today', 1, 1, 3, false, 20, false, true, 'Coingecko megafilter (coins), held to Solana']);
+  assert.deepEqual(v.words, ['market cap $1.00M or more', '$250.0K or more traded in 24 hours', '$5,000 or more in its pools on Solana', 'up 15% or more over 24 hours', 'the biggest gain over 24 hours first']); assert.equal(v.liqMinUsd, 5000);
+  // three coins pass; one has a mint and no pool Coingecko's onchain data knows, so it cannot be read here: it is left out, and counted
+  assert.deepEqual(v.rows.map(r => r.symbol), ['RUNR', 'NEWL']); assert.deepEqual(v.leftOut, { noMint: 0, noPool: 1, thin: 0 }); assert.deepEqual(v.gaps, []);
+  assert.deepEqual(v.rows[0], { mint: MINTS.RUNR, symbol: 'RUNR', name: 'Runner Token', image: 'https://static.example/RUNR.png', coingeckoId: 'runner-token', rank: 1450, pool: POOLS['RUNR-pool'], dex: 'raydium-clmm', priceUsd: 0.0084, liquidityUsd: 290_000,
+    volume24hUsd: 2_100_000, onchainVolume24hUsd: 9000, marketCapUsd: 8_400_000, fdvUsd: 8_400_000, floatPct: 100, change1hPct: 6.2, change24hPct: 41, change7dPct: 95, change30dPct: 160, createdAt: NOW - 90 * 86_400, buys1h: v.rows[0].buys1h, sells1h: v.rows[0].sells1h },
+    'the volume is Coingecko\'s for the coin on every venue; what its pools on Solana traded stands beside it, and the dollars in them');
+  assert.ok(v.rows[0].buys1h >= 1 && v.rows[0].sells1h >= 1, 'the deepest pool\'s trades of the last hour');
+  // a coin listed a moment ago: the list of coins does not hold it yet, so its mint came from the coin itself; a window Coingecko has no figure for is null, never zero
+  assert.deepEqual([v.rows[1].mint, v.rows[1].coingeckoId, v.rows[1].rank, v.rows[1].change24hPct, v.rows[1].change7dPct, v.rows[1].change30dPct, v.rows[1].liquidityUsd, v.rows[1].dex], [MINTS.NEWL, 'new-listing', null, 22, null, null, 185_000, 'pumpswap']);
+  // the same screen again within two minutes asks nothing; the list of coins is not asked again for another screen
+  calls.length = 0; const again = await L.lensScreen({ preset: 'runners' }); assert.deepEqual(paths(), []); assert.deepEqual(again.rows.map(r => r.symbol), ['RUNR', 'NEWL']); assert.equal(again.demo, undefined);
+  const dips = await L.lensScreen({ preset: 'dips' }); assert.deepEqual(paths(), ['/coins/megafilter', '/onchain/networks/solana/tokens/multi/A']); assert.deepEqual(dips.rows.map(r => [r.symbol, r.change7dPct, r.volume24hUsd]), [['DIPY', -38, 900_000]]);
+  // and the feed's own door: kind "screen" is this
+  const viaFeed = await L.lensFeed('screen', { screen: { preset: 'dips' } }); assert.deepEqual([viaFeed.kind, viaFeed.rows.length], ['screen', 1]);
+});
+
+test('every screen on offer finds what it says it finds, and says what it asked for in words', async () => {
+  setup(); const want = { runners: ['RUNR', 'NEWL'], hour: ['NEWL', 'RUNR'], dips: ['DIPY'], small: ['RUNR', 'DIPY', 'NEWL'], micro: ['TINY'], float: ['LOCK'], month: ['RUNR'] };
+  assert.deepEqual(L.SCREENS.map(x => x.id), Object.keys(want)); assert.equal(new Set(L.SCREENS.map(x => x.title)).size, L.SCREENS.length);
+  for (const x of L.SCREENS) { const v = await L.lensScreen({ preset: x.id }); assert.deepEqual(v.rows.map(r => r.symbol), want[x.id], x.id); assert.equal(v.title, x.title); assert.ok(v.words.length >= 2 && v.words.every(w => w && !/undefined|NaN|null/.test(w)), `${x.id}: ${v.words.join(' | ')}`); assert.ok(x.blurb.endsWith('.') && x.blurb.length < 120);
+    assert.deepEqual(CG.megafilterParams({ ...x.filters }).errors, [], `${x.id} is a screen the megafilter takes`); }
+  const f = await L.lensScreen({ preset: 'float' }); assert.deepEqual([f.rows[0].floatPct, f.rows[0].marketCapUsd, f.rows[0].fdvUsd], [15, 9_000_000, 60_000_000]); assert.deepEqual(f.words, ['market cap $5.00M or more', 'up to 30% of the fully diluted supply circulating', '$5,000 or more in its pools on Solana', 'the largest FDV first']);
+  // the words of every kind of bound
+  assert.deepEqual(L.screenWords({ category: 'depin', fdvMax: 2e9, priceMin: 0.5, priceMax: 2, floatMin: 0.5, changeDuration: '1h', changeMin: -5, changeMax: 5, order: 'market_cap_fdv_ratio_asc' }), ['in the category depin', 'FDV up to $2.00B', 'price $0.50 to $2.00', '50% or more of the fully diluted supply circulating', 'between -5% and +5% over the last hour', 'the thinnest float first']);
+  assert.deepEqual(L.screenWords({ changeDuration: '14d', changeMin: -10, order: 'price_change_percentage_14d_asc' }), ['no more than 10% down over 14 days', 'the biggest fall over 14 days first']); assert.deepEqual(L.screenWords({ changeDuration: '30d', changeMax: 40 }), ['up no more than 40% over 30 days', 'the largest first']); assert.deepEqual(L.screenWords({}), ['the largest first']);
+});
+
+test('bounds of one\'s own, alone or laid over a screen; what is not a filter is said in words and nothing is asked', async () => {
+  setup(); const own = await L.lensScreen({ mc_min: '1m', mc_max: '100M', vol_min: '$250,000', change: '7d', change_max: '-5%', order: 'price_change_percentage_7d_asc' });
+  assert.deepEqual([own.preset, own.title, own.rows.map(r => r.symbol)], ['', 'Your screen', ['DIPY', 'LOCK']]); assert.deepEqual(asked(screenCall()), { vs_currency: 'usd', asset_platform_id: 'solana', market_cap_usd_min: '1000000', market_cap_usd_max: '100000000', volume_usd_min: '250000', price_change_percentage_duration: '7d', price_change_percentage_max: '-5', order: 'price_change_percentage_7d_asc', price_change_percentage: '1h,24h,7d,30d' });
+  assert.deepEqual(own.words, ['market cap $1.00M to $100.00M', '$250.0K or more traded in 24 hours', '$5,000 or more in its pools on Solana', 'down 5% or more over 7 days', 'the biggest fall over 7 days first']);
+  // "on Solana" is Coingecko's word for a coin with a token there, traded or not: a screen leaves out a token whose pools on Solana hold less than its floor ($5,000 unless liq_min says otherwise), and counts it
+  const deep = await L.lensScreen({ preset: 'small', liq_min: '200k' }); assert.deepEqual([deep.rows.map(r => [r.symbol, r.liquidityUsd]), deep.leftOut, deep.liqMinUsd, deep.total], [[['RUNR', 290_000], ['DIPY', 400_000]], { noMint: 0, noPool: 0, thin: 1 }, 200_000, 3], 'NEWL passes Coingecko\'s screen and holds $185,000 in its pools: left out, and counted'); assert.ok(deep.words.includes('$200.0K or more in its pools on Solana'));
+  assert.equal(asked(screenCall()).liq_min, undefined, 'the floor is Lens\'s own bound: the megafilter is never sent it');
+  const all = await L.lensScreen({ preset: 'micro', liq_min: '0' }); assert.deepEqual([all.rows.map(r => r.symbol), all.liqMinUsd, all.words.some(w => /pools on Solana/.test(w))], [['TINY'], 0, false]); await assert.rejects(() => L.lensScreen({ liq_min: 'deep' }), /liq_min: "deep" is not an amount in US dollars/);
+  // a category is Coingecko's id; the chain is always Solana, whatever is sent
+  calls.length = 0; const cat = await L.lensScreen({ category: 'DePIN', platform: 'ethereum', asset_platform_id: 'ethereum' }); assert.deepEqual(cat.rows.map(r => r.symbol), ['LOCK', 'TINY']); assert.deepEqual([asked(screenCall()).category, asked(screenCall()).asset_platform_id], ['depin', 'solana']);
+  // a screen with a bound of one's own over it: the small caps, but only those up this week
+  const over = await L.lensScreen({ preset: 'small', change: '7d', change_min: '+10' }); assert.deepEqual([over.preset, over.rows.map(r => r.symbol)], ['small', ['RUNR']]); assert.ok(over.words.includes('up 10% or more over 7 days'));
+  const pct = await L.lensScreen({ float_max: '20%', fdv_min: '50m' }); assert.deepEqual([pct.rows.map(r => r.symbol), asked(calls[calls.length - 2]).market_cap_fdv_ratio_max], [['LOCK'], '0.2']);
+  // nothing passes: an empty list, said as one, and the pools are not asked for
+  calls.length = 0; const none = await L.lensScreen({ mc_min: '900b' }); assert.deepEqual([none.rows, none.total, none.pages, none.more, none.leftOut], [[], 0, 1, false, { noMint: 0, noPool: 0, thin: 0 }]); assert.deepEqual(paths(), ['/coins/megafilter']);
+  // what is not a filter: every fault in one answer, in words, and not one request
+  calls.length = 0; await assert.rejects(() => L.lensScreen({ preset: 'nope', mc_min: 'lots', float_max: '140', change_min: '5', order: 'best', page: '0' }), e => e instanceof L.LensError && e.statusCode === 400 && e.code === 'BAD_SCREEN'
+    && e.message === 'preset: there is no screen called "nope" (runners, hour, dips, small, micro, float, month); mc_min: "lots" is not an amount in US dollars; float_max: a percentage from 0 to 100; price change: say over which window (1h, 24h, 7d, 14d, 30d); order: "best" is not one of the megafilter\'s orders; page: a whole number from 1 up');
+  await assert.rejects(() => L.lensScreen({ mc_min: '5m', mc_max: '1m' }), /market cap: the lower bound is above the upper one/); await assert.rejects(() => L.lensScreen({ change: '200d', change_min: '5' }), /say over which window/); await assert.rejects(() => L.lensScreen({ category: 'a b' }), /category: "a b" is not a Coingecko id/); assert.equal(calls.length, 0);
+  assert.deepEqual([L.amountOf('250k'), L.amountOf('1.5M'), L.amountOf('2b'), L.amountOf('$1,250,000'), L.amountOf('0.5'), L.amountOf('-25'), L.amountOf(''), L.amountOf('1e9'), L.amountOf('12q')], [250_000, 1_500_000, 2_000_000_000, 1_250_000, 0.5, -25, null, null, null]);
+});
+
+test('a screen longer than a page: twenty rows each, the count and the pages from Coingecko\'s total header', async () => {
+  const base = byId('RUNR'); const many = Array.from({ length: 45 }, (_, i) => { const k = `PG${String(i + 1).padStart(2, '0')}`; return { ...base, sym: k, key: k, id: k, name: `Page Coin ${i + 1}`, cg: `page-coin-${i + 1}`, mint: addr(k), pools: [{ ...base.pools[0], key: `${k}-pool`, address: pda(`${k}-pool`) }], coin: { ...base.coin, mc: 2_000_000 + i * 10_000, vol: 900_000 - i * 1000, cats: ['paged'] } }; });
+  setup({ universe: [...UNIVERSE, ...many] }); const p1 = await L.lensScreen({ category: 'paged', order: 'volume_desc' });
+  assert.deepEqual([p1.rows.length, p1.page, p1.pages, p1.total, p1.more, p1.rows[0].symbol, p1.rows[19].symbol], [20, 1, 3, 45, true, 'PG01', 'PG20']); assert.equal(asked(screenCall()).page, undefined, 'the first page is the default and is not sent');
+  calls.length = 0; const p3 = await L.lensScreen({ category: 'paged', order: 'volume_desc', page: '3' }); assert.deepEqual([p3.rows.length, p3.page, p3.pages, p3.total, p3.more, p3.rows.map(r => r.symbol)], [5, 3, 3, 45, false, ['PG41', 'PG42', 'PG43', 'PG44', 'PG45']]); assert.equal(asked(screenCall()).page, '3');
+  assert.deepEqual(paths(), ['/coins/megafilter', '/onchain/networks/solana/tokens/multi/A,A,A,A,A'], 'a page costs two requests: the screen and its pools');
+  const past = await L.lensScreen({ category: 'paged', page: 9 }); assert.deepEqual([past.rows.length, past.page, past.total, past.more], [0, 9, 45, false]);
+});
+
+test('a screen when part of it cannot be read: the list of coins, the pools, a Demo key, a key Coingecko refuses', async () => {
+  // Coingecko's list of coins is down: each coin of the page is read by itself, and the page is whole
+  setup({ fail: p => (p === '/coins/list' ? { status: 503, body: { error: 'down' } } : null) }); const a = await L.lensScreen({ preset: 'small' }); assert.deepEqual(a.rows.map(r => r.symbol), ['RUNR', 'DIPY', 'NEWL']); assert.deepEqual(a.leftOut, { noMint: 0, noPool: 0, thin: 0 });
+  assert.deepEqual(paths().filter(p => p.startsWith('/coins/') && p !== '/coins/megafilter' && p !== '/coins/list').sort(), ['/coins/dipper', '/coins/new-listing', '/coins/runner-token']);
+  // a coin whose mint cannot be had at all is left out and counted, not shown without an address
+  setup({ fail: p => (p === '/coins/list' ? { status: 503, body: { error: 'down' } } : p === '/coins/dipper' ? { status: 404, body: { error: 'coin not found' } } : null) }); const b = await L.lensScreen({ preset: 'small' }); assert.deepEqual([b.rows.map(r => r.symbol), b.leftOut, b.total], [['RUNR', 'NEWL'], { noMint: 1, noPool: 0, thin: 0 }, 3]);
+  // the pools cannot be read: the rows stand on Coingecko's coin figures, the dollars in the pools are unknown (null, not zero), no token is left out for a floor that could not be measured, and the answer says so
+  setup({ fail: p => (p.startsWith('/onchain/networks/solana/tokens/multi/') ? { status: 500, body: { error: 'boom' } } : null) }); const c = await L.lensScreen({ preset: 'dips' });
+  assert.deepEqual(c.rows.map(r => [r.symbol, r.mint, r.liquidityUsd, r.onchainVolume24hUsd, r.pool, r.priceUsd, r.marketCapUsd, r.buys1h]), [['DIPY', MINTS.DIPY, null, null, '', 0.012, 12_000_000, null]]); assert.equal(c.gaps.length, 1); assert.match(c.gaps[0], /^The dollars in these tokens' pools could not be read just now \(.+\)\.$/); assert.deepEqual(c.leftOut, { noMint: 0, noPool: 0, thin: 0 }); assert.ok(!c.gaps[0].includes(KEY));
+  // the megafilter itself is down: an error, never an empty list that reads as "nothing passes"
+  setup({ fail: p => (p === '/coins/megafilter' ? { status: 500, body: { error: 'boom' } } : null) }); await assert.rejects(() => L.lensScreen({ preset: 'dips' }), e => e instanceof CG.CgError && e.status === 500);
+  // a Demo key: the megafilter is a paid plan's endpoint, so nothing is asked and the answer says which plan
+  setup({ e: { COINGECKO_API_PLAN: 'demo' } }); await assert.rejects(() => L.lensScreen({ preset: 'dips' }), e => e instanceof L.LensError && e.statusCode === 403 && e.code === 'PLAN' && /Analyst and above/.test(e.message) && /Trending and New work as they are/.test(e.message)); assert.equal(calls.length, 0);
+  const tr = await L.lensFeed('trending'); assert.ok(tr.rows.length > 0, 'and the other feeds are untouched on a Demo key');
+  // a paid key Coingecko still refuses (a plan below the endpoint's): the same answer, with Coingecko's words and never the key
+  setup({ fail: p => (p === '/coins/megafilter' ? { status: 403, body: { status: { error_code: 10005, error_message: `This request is limited to paid plan subscribers. key ${KEY}` } } } : null) });
+  await assert.rejects(() => L.lensScreen({ preset: 'dips' }), e => e instanceof L.LensError && e.statusCode === 403 && e.code === 'PLAN' && /Coingecko refused this server's key for the megafilter/.test(e.message) && !e.message.includes(KEY));
+  // no key at all: nothing is read
+  setup({ e: { COINGECKO_API_KEY: '' } }); await assert.rejects(() => L.lensScreen({ preset: 'dips' }), e => e instanceof CG.CgError && e.code === 'NO_KEY'); assert.equal(calls.length, 0);
+});
+
+test('what the app needs before a screen is asked: the screens, the bounds, whether this key can screen, the categories', async () => {
+  setup(); const s = await L.lensScreens({}, { demo: true }); assert.deepEqual([s.ok, s.live, s.demo, s.available, s.reason, s.perPage, s.categories], [true, true, true, true, '', 20, undefined]); assert.equal(calls.length, 0, 'the screens on offer cost no request');
+  assert.deepEqual(s.presets.map(x => x.id), L.SCREENS.map(x => x.id)); assert.deepEqual(Object.keys(s.presets[0]), ['id', 'title', 'blurb', 'words']); assert.deepEqual(s.presets[2], { id: 'dips', title: 'Dips that still trade', blurb: 'Down 25% or more over 7 days, and $250,000 or more still traded today.', words: ['market cap $2.00M or more', '$250.0K or more traded in 24 hours', '$5,000 or more in its pools on Solana', 'down 25% or more over 7 days', 'the most traded first'] }); assert.equal(s.liqMinUsd, 5000);
+  assert.deepEqual(s.params, { amounts: ['mc_min', 'mc_max', 'vol_min', 'vol_max', 'fdv_min', 'fdv_max', 'price_min', 'price_max', 'liq_min'], percents: ['float_min', 'float_max', 'change_min', 'change_max'], change: ['1h', '24h', '7d', '14d', '30d'], orders: [...CG.MEGAFILTER.orders], category: true, page: true });
+  // every bound the app is told it may send is one the screen reads
+  for (const k of [...s.params.amounts, ...s.params.percents]) assert.equal(L.screenFilters({ [k]: '5', change: '24h' }).errors.length, 0, k);
+  const c = await L.lensScreens({ categories: true }); assert.deepEqual(paths(), ['/coins/categories/list']); assert.equal(c.categories.length, CATEGORIES.length); assert.deepEqual(c.categories.slice(0, 6).map(x => [x.id, x.suggested]), [['ai-agents', true], ['depin', true], ['meme-token', true], ['pump-fun', true], ['solana-meme-coins', true], ['tokenized-stock', true]], 'Solana\'s own corners and four sectors as a whole come first, by name');
+  assert.deepEqual(c.categories.slice(6).map(x => [x.name, x.suggested]), [['Base Meme', undefined], ['Decentralized Finance (DeFi)', undefined], ['Layer 1 (L1)', undefined]], 'another chain\'s corner is not suggested for a screen held to Solana'); assert.equal(c.categoriesError, undefined);
+  setup({ fail: p => (p === '/coins/categories/list' ? { status: 500, body: { error: 'boom' } } : null) }); const down = await L.lensScreens({ categories: true }); assert.deepEqual(down.categories, []); assert.match(down.categoriesError, /500|boom|Coingecko/i); assert.equal(down.available, true, 'the screens still work without the list of categories');
+  setup({ e: { COINGECKO_API_PLAN: 'demo' } }); const demo = await L.lensScreens({}); assert.deepEqual([demo.available, demo.reason], [false, "Coingecko's megafilter needs a paid plan (Analyst and above); this server's key is on the Demo plan."]); assert.deepEqual(L.lensStatus().screens, { available: false, presets: 7 });
+  setup({ e: { COINGECKO_API_KEY: '' } }); const off = await L.lensScreens({ categories: true }); assert.deepEqual([off.live, off.available, off.reason, off.categories], [false, false, 'This server has no Coingecko API key.', undefined]); assert.equal(calls.length, 0);
+  setup(); assert.deepEqual(L.lensStatus().screens, { available: true, presets: 7 });
+  void OTHER_COINS;
 });
 
 test('where the levels turn', () => {

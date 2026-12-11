@@ -4,7 +4,9 @@
 //   Coingecko API             the market: every token's onchain price, each pool it trades in with what the pool holds of each side,
 //                             volume and trades by window, candles, the token's score and holders; the real-world-asset map (which
 //                             tokens track which stock, by issuer, on which chain) and where those tokens trade off Solana.
-//                             A token's pools come from three endpoints laid over one another (see "the pool census" below)
+//                             A token's pools come from three endpoints laid over one another (see "the pool census" below).
+//                             The movers: the megafilter for coins, which orders the tokenized stocks on Solana by how far each
+//                             moved over a window, with its market cap and its volume on every venue (see "the movers" below)
 //   Solana                    the token's own share multiplier: the Scaled UI Amount extension of its Token-2022 mint, read from the
 //                             mint account (PARITY_RPC_URL, else this server's RPC, else the public endpoint; "off" skips it)
 //   Jupiter's stocks directory the universe (the same list Ember registers its pairs from) and the share's price (`stockData.price`)
@@ -22,8 +24,10 @@
 //   PARITY_POOLS_MAX    the most pools the board reads a refresh, the busiest tokens first (200; 0: the deepest pool of each token only)
 //   PARITY_CENSUS_STEP  how many tokens' pool lists are read per board (8) · PARITY_CENSUS_HOURS how long a list is kept (6)
 //   PARITY_QUOTE_MINTS  more mints a pool may stand against and still count, beside SOL, USDC, USDT, PYUSD, USD1, USDG, USDS and JupUSD
+//   PARITY_MOVERS_CATEGORIES  the Coingecko categories the movers are read from, the first one by default (tokenized-stock)
+//   PARITY_MOVERS_SEC   how long a page of movers is fresh (120)
 // With COINGECKO_API_PLAN=demo the defaults shrink to what a free key carries: 30 tokens, prices every 60 s, pools every 120 s,
-// 3 pools a token and 30 a refresh, 2 lists a board kept 24 hours, no sampling.
+// 3 pools a token and 30 a refresh, 2 lists a board kept 24 hours, no sampling; and no movers (the megafilter is a paid plan's endpoint).
 //   PARITY_STOCKS_URL   the directory (https://datapi.jup.ag/v2/assets/stocks/24h) · PARITY_PAGES how many pages of 50 are read (2)
 //   PARITY_HOLIDAYS / PARITY_EARLY_CLOSES   comma lists of YYYY-MM-DD that replace the built-in NYSE calendar
 import fs from 'node:fs';
@@ -87,6 +91,7 @@ export function parityConfig(env = _deps.env()) {
     boardMs: n('PARITY_BOARD_SEC', 20, 5, 600) * 1000, priceMs: n('PARITY_PRICE_SEC', demo ? 60 : 30, 10, 600) * 1000, refMs: n('PARITY_REF_SEC', 20, 5, 600) * 1000, sampleSec: n('PARITY_SAMPLE_SEC', demo ? 0 : 120, 0, 3600),
     quotes: new Set([...Object.keys(QUOTE_TOKENS), ...String(env.PARITY_QUOTE_MINTS || '').split(',').map(x => x.trim()).filter(isMint)]),
     poolsMs: n('PARITY_POOLS_SEC', demo ? 120 : 60, 15, 900) * 1000, poolsPerToken: Math.round(n('PARITY_POOLS_PER_TOKEN', demo ? 3 : 5, 1, 20)), poolsMax: Math.round(n('PARITY_POOLS_MAX', demo ? 30 : 200, 0, 1000)), censusStep: Math.round(n('PARITY_CENSUS_STEP', demo ? 2 : 8, 0, 50)), censusMs: n('PARITY_CENSUS_HOURS', demo ? 24 : 6, 0.25, 168) * 3_600_000, demo,
+    moversCategories: (() => { const l = [...new Set(String(env.PARITY_MOVERS_CATEGORIES || '').split(',').map(x => x.trim().toLowerCase()).filter(x => /^[a-z0-9][a-z0-9._-]{0,79}$/.test(x)))].slice(0, 6); return l.length ? l : ['tokenized-stock']; })(), moversMs: n('PARITY_MOVERS_SEC', 120, 30, 3600) * 1000,
     /* '' = this server's own RPC (dbc.mjs), a URL = that endpoint, null = do not read the chain */
     rpc: /^off$/i.test(rpcRaw) ? null : rpcRaw || (ownRpc ? '' : PUBLIC_RPC), rpcLabel: /^off$/i.test(rpcRaw) ? 'off' : rpcRaw ? 'PARITY_RPC_URL' : ownRpc ? 'this server\'s RPC' : 'the public Solana endpoint',
     pythKey: String(env.PYTH_API_KEY || '').trim(), pythUrl: String(env.PYTH_HERMES_URL || 'https://hermes.pyth.network').trim().replace(/\/+$/, ''),
@@ -281,7 +286,7 @@ export async function board({ force = false, need = null } = {}) {
       const want = []; const asked = new Set(); if (cfg.poolsMax > 0) for (const m of mints) { const e = census.get(m); if (!e?.at || want.length + e.addresses.length > cfg.poolsMax) continue; want.push(...e.addresses); asked.add(m); }
       const PR = want.length ? await CG.poolsByAddress(want, { ttlMs: cfg.poolsMs }) : { pools: new Map(), dexNames: new Map(), stale: false, errors: [], requests: 0 };
       const tokenOf = mint => {
-        const t = tok.tokens.get(mint); tops.set(mint, t?.pools || []); if (!t) return null; const lead = t.pools || []; const e = census.get(mint); const by = new Map();
+        const t = tok.tokens.get(mint); tops.set(mint, t?.pools || []); if (!t) return null; if (t.coingeckoId) coinIds.set(mint, t.coingeckoId); const lead = t.pools || []; const e = census.get(mint); const by = new Map();
         if (asked.has(mint)) for (const address of e.addresses) { const res = PR.pools.get(address); if (!res) continue; const row = CG.poolRow(res, mint); row.dexName = PR.dexNames.get(row.dex) || row.dex; by.set(address, row); }
         for (const p of lead) by.set(p.address, layPool(by.get(p.address), p)); const leads = new Set(lead.map(p => p.address));
         const pools = [...by.values()].map(p => marked(p, cfg)).sort((a, b) => (leads.has(b.address) - leads.has(a.address)) || (b.reserveUsd || 0) - (a.reserveUsd || 0));
@@ -310,7 +315,7 @@ export async function board({ force = false, need = null } = {}) {
  */
 export function logoUrls() {
   const ok = u => /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+\//i.test(String(u || '')) && !/^https:\/\/(\d{1,3}\.){3}\d{1,3}[:/]/.test(String(u || ''));
-  try { return [...new Set([...(dir.assets || []).map(a => a.icon), ...(boardState.value?.rows || []).map(r => r.icon)].filter(ok))]; } catch { return []; }
+  try { return [...new Set([...(dir.assets || []).map(a => a.icon), ...(boardState.value?.rows || []).map(r => r.icon), ...moverLogos].filter(ok))]; } catch { return []; }
 }
 /** A token on the board by mint, by its own symbol (NVDAx) or by the share's (NVDA: the deepest token that tracks it). */
 export function findRow(rows, q) {
@@ -460,6 +465,76 @@ export async function prepareBuy({ sender, asset: q, amount, payWith = 'USDC', c
     warnings: [`The cap holds against the share's price when this was built (${row.reference.source}, $${row.reference.usd.toFixed(2)}). The share can move before the swap lands.`, ...(F.session && !F.session.regular ? [`${F.session.label}: the reference moves in steps outside the regular session.`] : [])], attribution: attribution() };
 }
 
+// ---------------------------------------------------------------- 🧲 the movers: Coingecko's megafilter for coins, held to the tokenized stocks on Solana
+// The board measures where a token stands against its share. The megafilter (GET /coins/megafilter, a paid plan's endpoint, read by
+// solana/coingecko.mjs) says where the token itself went: it screens every coin Coingecko lists by category and by chain and orders
+// them by the price change over a window, so two requests answer "which tokenized stocks on Solana rose the most, and which fell the
+// most", each with its market cap and its volume on every venue. Each mover is then laid over the desk. A token the desk carries
+// shows its gap to the share beside its move: one that ran 8% and now stands 60 bps over its share is not the buy that one which ran
+// with its share is. A coin the desk does not carry is listed as that, with no gap, and is never left out: the order is Coingecko's.
+// The megafilter names a coin by its id and the desk knows a token by its mint, so the two are tied by the coin id the board's own
+// read carries for each token, and, for a mover that read does not name, by Coingecko's list of coins (one request, kept half a day).
+// What the share did over the same window is the desk's own record: every board samples each token's gap with the share's price
+// beside it (the history above), so for a window that record reaches back over (an hour, a day) a mover shows the share's own move and
+// the gap it started from. A token that fell 3.8% while its share fell 4.2% did not fall: its gap widened by the difference.
+export const MOVERS = Object.freeze({ windows: Object.freeze(['1h', '24h', '7d', '30d']), volumes: Object.freeze([0, 10_000, 100_000, 1_000_000]), minVolumeUsd: 10_000, carries: Object.freeze(['1h', '24h', '7d', '30d']), stepPct: 0.01,
+  seconds: Object.freeze({ '1h': 3600, '24h': 86_400, '7d': 604_800, '14d': 1_209_600, '30d': 2_592_000 }) });
+const coinIds = new Map(); /* mint → the token's id as a coin on coingecko.com, as tokens/multi names it */
+const moverLogos = new Set(); /* the pictures of the movers the desk does not carry, as Coingecko names them: the logo route serves an address only when it is known here */
+/** Where a token stood one window ago, from the desk's own samples: the one nearest to that moment, within a tenth of the window (a quarter of an hour at least). Null when the record does not reach back that far. Pure but for the history it reads. */
+export function standingThen(mint, windowS, atS) {
+  const pts = historyOf(mint); if (!pts.length || !(windowS > 0)) return null; const target = atS - windowS; const tol = Math.max(900, windowS * 0.1); if (pts[0][0] > target + tol) return null;
+  let best = null; for (const p of pts) { if (!best || Math.abs(p[0] - target) < Math.abs(best[0] - target)) best = p; if (p[0] > target + tol) break; }
+  return best && Math.abs(best[0] - target) <= tol ? { at: best[0], premiumBps: best[1], shareUsd: fin(best[2]) ? best[2] : null, referenceUsd: fin(best[3]) ? best[3] : null } : null;
+}
+const within = (p, ms, what) => { let timer; return Promise.race([p, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what} did not answer in ${Math.round(ms / 1000)} s`)), ms); timer.unref?.(); })]).finally(() => clearTimeout(timer)); };
+/**
+ * The tokenized stocks on Solana that moved the most over a window, both ways, each with the desk's own reading beside it.
+ *   window        '1h' | '24h' | '7d' | '14d' | '30d' (24h)
+ *   minVolumeUsd  the least a coin traded in 24 hours on every venue to be listed: one of MOVERS.volumes ($10,000; 0 lists everything)
+ *   category      one of PARITY_MOVERS_CATEGORIES (the first)
+ * Answers { live, available, window, category, minVolumeUsd, up: { total, rows }, down: { total, rows }, counts, session, gaps, ... }.
+ * `total` is Coingecko's count of every coin that passes (up or down by a hundredth of a percent or more), `rows` the twenty that
+ * moved the most. A row: the coin's id, symbol, name, move over the window, changes over the other windows, price, market cap and
+ * volume on every venue (all Coingecko's), its mint, and `desk` (the board row's gap, level, depth and Solana volume; and, when the
+ * desk's own record reaches back over the window, `then`, `gapChangeBps` and `shareMovePct`: where the gap stood, how far it moved
+ * and what the share itself did) or null when the desk does not carry it. On a Demo key, or a key Coingecko refuses for the endpoint, `available: false` with the reason and no
+ * request spent. Throws what board() throws when the desk itself is not live.
+ */
+export async function movers({ window = '24h', minVolumeUsd, category = '' } = {}) {
+  const cfg = parityConfig(); const w = String(window || '24h').trim().toLowerCase(); if (!CG.MEGAFILTER.durations.includes(w)) throw fail(`window: one of ${CG.MEGAFILTER.durations.join(', ')}`, 400, 'BAD_WINDOW');
+  const cat = String(category || cfg.moversCategories[0]).trim().toLowerCase(); if (!cfg.moversCategories.includes(cat)) throw fail(`category: one of ${cfg.moversCategories.join(', ')}`, 400, 'BAD_CATEGORY');
+  const asked = !(minVolumeUsd === undefined || minVolumeUsd === null || String(minVolumeUsd).trim() === ''); const vol = asked ? Number(minVolumeUsd) : MOVERS.minVolumeUsd; if (!MOVERS.volumes.includes(vol)) throw fail(`min_volume: one of ${MOVERS.volumes.join(', ')} (US dollars traded in 24 hours on every venue)`, 400, 'BAD_VOLUME'); /* a fixed set of floors: every choice is a request to Coingecko, and a free number would let one visitor spend the desk's budget */
+  if (!CG.cgConfigured()) throw new CG.CgError('COINGECKO_API_KEY is not set on this server', { status: 503, code: 'NO_KEY' });
+  const head = { live: true, window: w, category: cat, categories: cfg.moversCategories, minVolumeUsd: vol, windows: MOVERS.windows, volumes: MOVERS.volumes, source: 'Coingecko megafilter (coins)', attribution: attribution() };
+  if (cfg.demo) return { ...head, available: false, code: 'PLAN', reason: "The movers read Coingecko's megafilter for coins, which only a paid plan carries (Analyst and above). This server's key is on the Demo plan: the rest of the desk works as it is." };
+  const b = await board();
+  const base = { platform: CG.NETWORK, category: cat, ...(vol > 0 ? { volumeMin: vol } : {}), changeDuration: w, changes: [...MOVERS.carries] }; const opts = { ttlMs: cfg.moversMs, staleMs: 900_000, timeoutMs: 8000, retries: 1 };
+  let up, down;
+  try { [up, down] = await Promise.all([CG.coinsMegafilter({ ...base, changeMin: MOVERS.stepPct, order: `price_change_percentage_${w}_desc` }, opts), CG.coinsMegafilter({ ...base, changeMax: -MOVERS.stepPct, order: `price_change_percentage_${w}_asc` }, opts)]); }
+  catch (e) {
+    if (!(e instanceof CG.CgError)) throw e; const said = CG.scrub(e.message).slice(0, 160);
+    if (e.status === 401 || e.status === 403) return { ...head, available: false, code: 'PLAN', reason: `Coingecko refused this server's key for the megafilter (${said}): it is open to the Analyst plan and above. The rest of the desk works as it is.` };
+    if (e.status === 400 || e.status === 404 || e.status === 422) return { ...head, available: false, code: 'SCREEN', reason: `Coingecko did not take the screen for the category "${cat}" (${said}). PARITY_MOVERS_CATEGORIES takes category ids as Coingecko lists them.` };
+    throw e;
+  }
+  // tie each mover to the desk: by the coin id the board's own read carries, then by Coingecko's list of coins for the ones it does not name
+  const byMint = new Map(b.rows.map(r => [r.mint, r])); const byCoin = new Map(); for (const r of b.rows) { const id = coinIds.get(r.mint); if (id && !byCoin.has(id)) byCoin.set(id, r); }
+  const coins = [...up.coins, ...down.coins]; const loose = coins.filter(c => !byCoin.has(c.id)); let listed = null; const gaps = [];
+  if (loose.length) { try { listed = (await within(CG.coinSolanaMints(), 7000, 'Coingecko\'s list of coins')).byId; } catch (e) { gaps.push(`Coingecko's list of coins could not be read just now (${CG.scrub(e?.message || e).slice(0, 120)}): ${loose.length} mover${loose.length === 1 ? '' : 's'} could not be matched to the desk and ${loose.length === 1 ? 'is' : 'are'} shown without a gap.`); } }
+  const rowOf = c => {
+    const mint = byCoin.get(c.id)?.mint || listed?.get(c.id) || ''; const r = byCoin.get(c.id) || (mint ? byMint.get(mint) : null) || null;
+    if (!r && c.image) { if (moverLogos.size > 400) moverLogos.clear(); moverLogos.add(c.image); }
+    const then = r ? standingThen(r.mint, MOVERS.seconds[w], b.at) : null;
+    return { id: c.id, symbol: r?.symbol || c.symbol, name: c.name, image: r?.icon || c.image, mint, movePct: c.changePct[w] ?? null, changePct: c.changePct, priceUsd: c.priceUsd, marketCapUsd: c.marketCapUsd, volume24hUsd: c.volume24hUsd,
+      desk: r ? { symbol: r.symbol, underlying: r.underlying, underlyingName: r.underlyingName, issuer: r.issuer, premiumBps: r2(r.premiumBps), level: r.level, flag: r.flags[0]?.code || '', buy50Usd: r.liquidity.buy50Usd, poolsVolume24hUsd: r.volume24hUsd, shareUsd: r.price.shareUsd, referenceUsd: r.reference?.usd ?? null,
+        then: then ? { at: then.at, premiumBps: then.premiumBps, referenceUsd: then.referenceUsd } : null, gapChangeBps: then && fin(r.premiumBps) && fin(then.premiumBps) ? r2(r.premiumBps - then.premiumBps) : null, shareMovePct: then && pos(then.referenceUsd) && pos(r.reference?.usd) ? r2((r.reference.usd / then.referenceUsd - 1) * 100) : null } : null };
+  };
+  const upRows = up.coins.map(rowOf), downRows = down.coins.map(rowOf); const all = [...upRows, ...downRows];
+  return { ...head, available: true, at: Math.min(up.at, down.at), boardAt: b.at, session: b.session, stale: Boolean(up.stale || down.stale), up: { total: up.total, more: up.more, rows: upRows }, down: { total: down.total, more: down.more, rows: downRows },
+    counts: { onDesk: all.filter(r => r.desk).length, offDesk: all.filter(r => !r.desk).length, desk: b.rows.length }, gaps };
+}
+
 // ---------------------------------------------------------------- a wallet's tokenized stocks, at the market and at par
 /** What a wallet holds of the tokens on the desk: tokens, the shares they stand for, their value in the pools and at the share's price. */
 export async function walletView(address) {
@@ -481,7 +556,8 @@ export async function status({ withKey = true } = {}) {
     board: boardState.value ? { at: boardState.value.at, tokens: boardState.value.rows.length, session: boardState.value.session.id } : null,
     census: { tokens: [...census.values()].filter(e => e.at).length, pools: [...census.values()].reduce((a, e) => a + e.addresses.length, 0), perBoard: cfg.poolsMax > 0 ? cfg.censusStep : 0, everyHours: cfg.censusMs / 3_600_000, poolsPerToken: cfg.poolsPerToken, poolsMax: cfg.poolsMax, okAt: censusState.okAt ? Math.floor(censusState.okAt / 1000) : null, error: censusState.error, errorAt: censusState.errorAt ? Math.floor(censusState.errorAt / 1000) : null },
     sources: { directory: { url: safeHost(cfg.stocksUrl), at: dir.at ? Math.floor(dir.at / 1000) : null, error: dir.error, fromDisk: dir.fromDisk }, multipliers: { rpc: cfg.rpcLabel, cached: mult.size, okAt: multState.okAt ? Math.floor(multState.okAt / 1000) : null, error: multState.error }, pyth: { on: Boolean(cfg.pythKey), okAt: pyth.okAt ? Math.floor(pyth.okAt / 1000) : null, error: pyth.error }, rwa: { symbols: rwa.bySymbol?.size || 0, at: rwa.at ? Math.floor(rwa.at / 1000) : null, error: rwa.error } },
+    movers: { available: cg.configured && cg.plan !== 'demo', categories: cfg.moversCategories, everySec: cfg.moversMs / 1000, tied: coinIds.size },
     sampler: { on: Boolean(sampler), everySec: cfg.sampleSec, tokensWithHistory: hist.byMint.size }, attribution: attribution() };
 }
 /** Forget everything this module remembers (tests). */
-export function _reset() { dir.at = 0; dir.assets = null; dir.error = ''; dir.inflight = null; dir.fromDisk = false; mult.clear(); multState.error = ''; multState.okAt = 0; pyth.ids = null; pyth.idsAt = 0; pyth.error = ''; pyth.okAt = 0; pythPx.clear(); rwa.at = 0; rwa.bySymbol = null; rwa.error = ''; boardState.at = 0; boardState.value = null; boardState.inflight = null; census.clear(); tops.clear(); censusState.error = ''; censusState.errorAt = 0; censusState.okAt = 0; hist.byMint.clear(); hist.loaded = true; hist.savedAt = _deps.now(); basisState = { basis: 'raw', measured: false, evidence: 0, medianZ: null, note: 'not measured yet' }; stopSampler(); }
+export function _reset() { dir.at = 0; dir.assets = null; dir.error = ''; dir.inflight = null; dir.fromDisk = false; mult.clear(); multState.error = ''; multState.okAt = 0; pyth.ids = null; pyth.idsAt = 0; pyth.error = ''; pyth.okAt = 0; pythPx.clear(); rwa.at = 0; rwa.bySymbol = null; rwa.error = ''; boardState.at = 0; boardState.value = null; boardState.inflight = null; census.clear(); tops.clear(); coinIds.clear(); moverLogos.clear(); censusState.error = ''; censusState.errorAt = 0; censusState.okAt = 0; hist.byMint.clear(); hist.loaded = true; hist.savedAt = _deps.now(); basisState = { basis: 'raw', measured: false, evidence: 0, medianZ: null, note: 'not measured yet' }; stopSampler(); }

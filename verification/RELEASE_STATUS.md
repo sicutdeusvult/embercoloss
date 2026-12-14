@@ -31,6 +31,8 @@ What changed: both Long Tail entries read a Solana wallet from its address, with
 | The wallet endpoints with a real key | NOT RUN, with one observation | No live credential was used here. Read from outside on 14 December 2026, the project's own site (then on the fourth package's code) answered a wallet lookup with the key it has, and its meter counted one request to the wallet endpoints: that is the balances endpoint. The PnL, the trades and the transfers have not been called with a real key. `parity:doctor` and `lens:doctor` are that check |
 | The Seeker app | NOT RUN | The app has its own repository; its screen for a wallet is not part of this package |
 
+After the chain had run, one rule of `src/styles/parity.css` was changed: the address box had no padding of its own, so a pasted address sat against the box's edge. No check reads that file but the build, so the build, `release:check`, `check:source`, `test:offline` in a clean copy, the capture and the width measurement were run again on the final files, with the results in the table.
+
 A wallet's reading costs three requests to the provider on the desk and four for Lens (one or two more for a wallet of over a hundred tokens). A server reads 30 new wallets a minute and 1,000 a day unless set otherwise; `docs/parity.md` and `docs/lens.md` say why, and `.env.example` names the four settings.
 
 # The fourth package (11 December 2026), as reported then

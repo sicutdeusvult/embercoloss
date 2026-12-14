@@ -14,6 +14,7 @@
 //   - 429 and 5xx are retried with backoff (Retry-After is honoured); other 4xx are not: they are the caller's mistake or the plan's limit
 //   - a count of what was spent, by endpoint family, for the status route
 //   - the `total` header of a paged answer (the megafilter's count of matching coins), kept with the answer it came with
+//   - a count of the wallets read a minute and a day for the whole server (walletGate): a wallet is an address anybody may type, and each one costs requests
 //
 // The response shapes below follow Coingecko's own TypeScript SDK (@coingecko/coingecko-typescript 9.1.0, generated from their OpenAPI
 // file): every field this file reads is named there. The wrappers turn the JSON:API envelopes into flat rows and never invent a value:
@@ -53,10 +54,10 @@ async function takeToken(rpm, maxWaitMs) {
 const cache = new Map(); const inflight = new Map(); const CACHE_MAX = 4000; const notCovered = new Map(); /* pools Coingecko keeps no liquidity events for (poolLiquidityEvents) */
 const mintsMemo = { at: 0, map: null }; /* the coin ids with a token on Solana, as a Map, built once per answer (coinSolanaMints) */
 const meter = { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 };
-const family = path => path === '/coins/megafilter' ? 'megafilter' : path.startsWith('/onchain/') ? (path.includes('/ohlcv/') ? 'onchain ohlcv' : path.includes('/trades') ? 'onchain trades' : path.includes('/pools') ? 'onchain pools' : path.includes('/wallets/') ? 'onchain wallets' : 'onchain tokens') : path.startsWith('/rwas') ? 'rwa' : path === '/key' ? 'key' : path.split('/')[1] || 'other';
+const family = path => path === '/coins/megafilter' ? 'megafilter' : path.startsWith('/onchain/') ? (path.includes('/wallets/') ? 'onchain wallets' : path.includes('/ohlcv/') ? 'onchain ohlcv' : path.includes('/trades') ? 'onchain trades' : path.includes('/pools') ? 'onchain pools' : 'onchain tokens') : path.startsWith('/rwas') ? 'rwa' : path === '/key' ? 'key' : path.split('/')[1] || 'other';
 export function cgUsage() { return { ...meter, byFamily: { ...meter.byFamily }, cached: cache.size, budget: { rpm: bucket.rpm || cgConfig().rpm, available: bucket.tokens === null ? null : Math.floor(bucket.tokens) } }; }
 /** Forget everything (tests, and the operator's refresh). */
-export function cgReset() { cache.clear(); inflight.clear(); notCovered.clear(); mintsMemo.at = 0; mintsMemo.map = null; bucket.tokens = null; Object.assign(meter, { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 }); }
+export function cgReset() { cache.clear(); inflight.clear(); notCovered.clear(); walletReads.length = 0; walletDay.key = 0; walletDay.used = 0; mintsMemo.at = 0; mintsMemo.map = null; bucket.tokens = null; Object.assign(meter, { startedAt: 0, calls: 0, ok: 0, errors: 0, retried: 0, throttled: 0, cacheHits: 0, staleServed: 0, byFamily: {}, lastError: '', lastErrorAt: 0, lastOkAt: 0 }); }
 
 /** Words a visitor may read: never the key, whatever the upstream echoed back. Pure. */
 export function scrub(text, key = cgConfig().key) { let s = String(text ?? ''); if (key) s = s.split(key).join('[key]'); return s.replace(/x_cg_(pro|demo)_api_key=[^&\s"']+/gi, 'x_cg_$1_api_key=[key]').replace(/CG-[A-Za-z0-9]{16,}/g, '[key]').slice(0, 300); }
@@ -109,7 +110,8 @@ export async function cgGet(path, params = {}, { ttlMs = 30_000, staleMs = 0, ti
         break;
       }
     }
-    meter.errors++; meter.lastError = `${path}: ${lastErr?.message || 'failed'}`.slice(0, 240); meter.lastErrorAt = _deps.now();
+    /* which wallet somebody looked up is nobody else's business: the status page names the endpoint, never the address */
+    meter.errors++; meter.lastError = `${path.replace(/\/wallets\/[^/]+/, '/wallets/(address)')}: ${lastErr?.message || 'failed'}`.slice(0, 240); meter.lastErrorAt = _deps.now();
     if (hit && staleMs > 0 && _deps.now() - hit.at < ttlMs + staleMs) { meter.staleServed++; return { body: hit.body, at: hit.at, cached: true, stale: true, error: lastErr.message, total: hit.total ?? null }; }
     throw lastErr;
   })().finally(() => inflight.delete(id));
@@ -370,20 +372,122 @@ export async function coinSolanaMint(id, { ttlMs = 3_600_000, staleMs = 86_400_0
   const r = await cgGet(`/coins/${encodeURIComponent(String(id || '').toLowerCase())}`, { localization: 'false', tickers: 'false', market_data: 'false', community_data: 'false', developer_data: 'false', sparkline: 'false' }, { ttlMs, staleMs, ...rest });
   return { id: String(r.body?.id || id), symbol: String(r.body?.symbol || '').toUpperCase(), name: String(r.body?.name || ''), mint: String(r.body?.platforms?.solana || ''), at: Math.floor(r.at / 1000) };
 }
+// ---------------------------------------------------------------- 👛 the wallet endpoints (docs.coingecko.com/reference/onchain-wallets-overview, read on 14 December 2026)
+// Four reads of one address, each on the Analyst plan and above. Coingecko's changelog (1 December 2026) says all four cover Solana:
+//   balances    what the wallet holds: each holding with its price, its value, its change over a day and the dollars in its token's pools
+//   pnl         what it made and what it is sitting on, token by token, as Coingecko counts it from the swaps it indexed
+//   trades      its swaps on one network by cursor: the last 7 days unless a window is sent (both ends, at most 30 days)
+//   transfers   the tokens that came in and went out, the same way (the native coin's transfers are not in them)
+// An address is something anybody may type, and every new one costs requests, so the wallets read fresh are counted for the whole
+// server: walletGate() is called once per reading by the features that read wallets, and refuses when the minute is spent
+// (COINGECKO_WALLET_READS, 30) or the day is (COINGECKO_WALLET_DAILY, 1,000: at three to five requests a wallet, a day of somebody
+// typing addresses costs 5,000 requests at the most, and a month of it 150,000, not the key's whole month).
+const B58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/; const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'; const walletReads = []; const walletDay = { key: 0, used: 0 };
+/** How many bytes a base58 string stands for (-1 when a character is not base58). Pure. A Solana address is 32 of them. */
+export function base58Bytes(text) { const s = String(text ?? ''); const bytes = []; for (const ch of s) { let carry = B58.indexOf(ch); if (carry < 0) return -1; for (let i = 0; i < bytes.length; i++) { carry += bytes[i] * 58; bytes[i] = carry & 0xff; carry >>= 8; } while (carry > 0) { bytes.push(carry & 0xff); carry >>= 8; } } let zeros = 0; for (const ch of s) { if (ch === '1') zeros++; else break; } return zeros + bytes.length; }
+/* an address that is not one is refused here, before it costs a request: base58, and the 32 bytes of a key (an Ethereum address with no 0 in it is 41 base58 characters, and not 32 bytes) */
+const walletPath = address => { const a = String(address || '').trim(); if (!B58_ADDRESS.test(a) || base58Bytes(a) !== 32) throw new CgError('That is not a Solana address (base58, the 32 bytes of a key).', { status: 400, code: 'BAD_ADDRESS' }); return a; };
+/** How many wallets this server reads fresh in a minute (COINGECKO_WALLET_READS, 30 unless set; a cached reading is not counted). Pure. */
+export function walletReadsPerMin(env = _deps.env()) { const n = Number(env.COINGECKO_WALLET_READS); return Number.isFinite(n) && n >= 1 ? Math.min(600, Math.floor(n)) : 30; }
+/** How many wallets this server reads fresh in a day (UTC), whoever asks: COINGECKO_WALLET_DAILY, 1,000 unless set. It is what an address typed over and over can cost the key's month. */
+export function walletReadsPerDay(env = _deps.env()) { const n = Number(env.COINGECKO_WALLET_DAILY); return Number.isFinite(n) && n >= 1 ? Math.min(100_000, Math.floor(n)) : 1000; }
+/** How many wallets this server has read fresh today (UTC). Never throws: it is what a status page prints. */
+export function walletReadsToday() { const day = Math.floor(_deps.now() / 86_400_000); return walletDay.key === day ? walletDay.used : 0; }
+/** Count one wallet about to be read fresh; throws a 429 when the minute's wallets, or the day's, are spent. `peek` asks without counting. */
+export function walletGate({ peek = false } = {}) {
+  const now = _deps.now(); const limit = walletReadsPerMin(); const dayLimit = walletReadsPerDay(); while (walletReads.length && now - walletReads[0] >= 60_000) walletReads.shift();
+  const day = Math.floor(now / 86_400_000); if (walletDay.key !== day) { walletDay.key = day; walletDay.used = 0; }
+  /* both refusals are this server's own, not Coingecko's: they carry the seconds to wait (`retryAfterS`), and the routes answer them as a 429 in those words */
+  if (walletDay.used >= dayLimit) throw Object.assign(new CgError(`This server reads ${dayLimit.toLocaleString('en-US')} wallets a day and today's are spent: try again after midnight UTC.`, { status: 429, code: 'WALLET_BUSY', retryable: false }), { retryAfterS: Math.max(1, Math.ceil(((day + 1) * 86_400_000 - now) / 1000)) });
+  if (walletReads.length >= limit) { const wait = Math.max(1, Math.ceil((60_000 - (now - walletReads[0])) / 1000)); throw Object.assign(new CgError(`This server reads ${limit} wallets a minute and they are spent: try again in ${wait} s.`, { status: 429, code: 'WALLET_BUSY', retryable: true }), { retryAfterS: wait }); }
+  if (!peek) { walletReads.push(now); walletDay.used++; } return { limit, used: walletReads.length, dayLimit, dayUsed: walletDay.used };
+}
 /**
- * What a wallet holds on Solana, the most valuable first (Analyst plan and above; 100 holdings a page, up to `pages` pages).
- * GET /onchain/wallets/{address}/balances?networks=solana. `balance` comes back null when Coingecko cannot resolve the token while
- * `balance_raw` is always there, so the amount falls back to raw units over the decimals (their own advice).
+ * What a wallet holds on Solana, the most valuable first (100 holdings a page, up to `pages` pages).
+ * GET /onchain/wallets/{address}/balances?networks=solana[&token_type=native|non_native&value_usd_min=&reserve_in_usd_min=]
+ * `balance` comes back null when Coingecko cannot resolve the token while `balance_raw` is always there, so the amount falls back to
+ * raw units over the decimals (their own advice). A token with no price has a null price and a null value, never a zero.
+ * `reserveUsd` is the dollars in all the token's pools together (their `total_reserve_in_usd`); `totalUsd` and `totalHoldings` cover
+ * what passed the filters that were sent. `complete` says every holding is here.
  */
-export async function walletBalances(address, { networks = NETWORK, perPage = 100, pages = 3, ttlMs = 30_000 } = {}) {
-  const per = Math.max(1, Math.min(100, perPage)); const holdings = []; let first = null, at = 0;
+export async function walletBalances(address, { networks = NETWORK, perPage = 100, pages = 3, tokenType = '', valueUsdMin = 0, reserveUsdMin = 0, ttlMs = 30_000, staleMs = 0, ...rest } = {}) {
+  const who = walletPath(address); const per = Math.max(1, Math.min(100, perPage)); const holdings = []; let first = null, at = 0, stale = false, ended = false;
   for (let page = 1; page <= Math.max(1, pages); page++) {
-    const r = await cgGet(`/onchain/wallets/${address}/balances`, { networks, per_page: per, page: page > 1 ? page : undefined }, { ttlMs }); const a = r.body?.data?.attributes || {}; first ||= a; at ||= r.at; const list = Array.isArray(a.balances) ? a.balances : [];
+    const r = await cgGet(`/onchain/wallets/${who}/balances`, { networks, per_page: per, page: page > 1 ? page : undefined, token_type: tokenType === 'native' || tokenType === 'non_native' ? tokenType : undefined, value_usd_min: valueUsdMin > 0 ? valueUsdMin : undefined, reserve_in_usd_min: reserveUsdMin > 0 ? reserveUsdMin : undefined }, { ttlMs, staleMs, ...rest });
+    const a = r.body?.data?.attributes || {}; first ||= a; at ||= r.at; stale ||= Boolean(r.stale); const list = Array.isArray(a.balances) ? a.balances : [];
     for (const b of list) { const decimals = num(b.decimals); const raw = String(b.balance_raw ?? ''); const balance = num(b.balance) ?? (/^\d+$/.test(raw) && Number.isInteger(decimals) && decimals >= 0 ? Number(raw) / 10 ** decimals : null);
-      holdings.push({ mint: String(b.address || ''), symbol: String(b.symbol || ''), name: String(b.name || ''), decimals, balance, balanceRaw: raw, priceUsd: num(b.price_usd), valueUsd: num(b.value_usd), type: String(b.token_type || '') }); }
-    if (list.length < per) break;
+      holdings.push({ mint: String(b.address || ''), symbol: String(b.symbol || ''), name: String(b.name || ''), decimals, balance, balanceRaw: raw, priceUsd: num(b.price_usd), valueUsd: num(b.value_usd), type: String(b.token_type || ''), coinId: b.coingecko_coin_id ? String(b.coingecko_coin_id) : '', change24hPct: num(b.h24_price_change_percentage), reserveUsd: num(b.total_reserve_in_usd) }); }
+    if (list.length < per) { ended = true; break; }
   }
-  return { address: String(first?.wallet_address || address), totalUsd: num(first?.total_value_usd), holdings, at: Math.floor(at / 1000) };
+  const total = num(first?.total_holdings); const net = (Array.isArray(first?.networks) ? first.networks : []).find(n => n?.network === networks);
+  return { address: String(first?.wallet_address || who), totalUsd: num(first?.total_value_usd), totalHoldings: total, holdings, complete: ended || (total !== null && holdings.length >= total), updatedAt: unix(net?.last_updated_at), at: Math.floor(at / 1000), stale };
+}
+const PNL_SORTS = { realized: 'realized_pnl_usd_desc', unrealized: 'unrealized_pnl_usd_desc', bought: 'total_buy_usd_desc', sold: 'total_sell_usd_desc' };
+/**
+ * What a wallet made and what it is sitting on, token by token, as Coingecko counts it from the swaps it indexed.
+ * GET /onchain/wallets/{address}/pnl?networks=solana&sort=&per_page=300&page=
+ * The totals are all-time and cover the networks asked for. A token's figures are Coingecko's: its reference page does not say how a
+ * token that arrived by transfer is counted, and an `unrealizedUsd` of null is theirs too. `sort` picks which tokens come first when
+ * the wallet traded more than a page of them: 'realized' (the default), 'unrealized', 'bought', 'sold'.
+ */
+export async function walletPnl(address, { networks = NETWORK, sort = 'realized', perPage = 300, pages = 1, ttlMs = 120_000, staleMs = 0, ...rest } = {}) {
+  const who = walletPath(address); const per = Math.max(1, Math.min(300, perPage)); const stats = []; let first = null, at = 0, stale = false, ended = false;
+  for (let page = 1; page <= Math.max(1, pages); page++) {
+    const r = await cgGet(`/onchain/wallets/${who}/pnl`, { networks, sort: PNL_SORTS[sort] || PNL_SORTS.realized, per_page: per, page: page > 1 ? page : undefined }, { ttlMs, staleMs, ...rest });
+    const a = r.body?.data?.attributes || {}; first ||= a; at ||= r.at; stale ||= Boolean(r.stale); const list = Array.isArray(a.token_stats) ? a.token_stats : [];
+    for (const x of list) { if (x?.network && String(x.network) !== networks) continue;
+      stats.push({ mint: String(x.address || ''), symbol: String(x.symbol || ''), name: String(x.name || ''), decimals: num(x.decimals), realizedUsd: num(x.realized_pnl_usd), unrealizedUsd: num(x.unrealized_pnl_usd), avgBuyUsd: num(x.average_buy_price_usd), avgSellUsd: num(x.average_sell_price_usd),
+        buys: num(x.total_buy_count), sells: num(x.total_sell_count), boughtTokens: num(x.total_buy_token_amount), soldTokens: num(x.total_sell_token_amount), boughtUsd: num(x.total_buy_usd), soldUsd: num(x.total_sell_usd) }); }
+    if (list.length < per) { ended = true; break; }
+  }
+  const tokens = num(first?.total_tokens);
+  return { address: String(first?.wallet_address || who), realizedUsd: num(first?.total_realized_pnl_usd), unrealizedUsd: num(first?.total_unrealized_pnl_usd), tokens, stats: stats.filter(x => x.mint), complete: ended || (tokens !== null && stats.length >= tokens), at: Math.floor(at / 1000), stale };
+}
+/** One swap as the wallet made it: what it gave and what it got, each at its price in USD. Pure. (tradeRow reads the same swap from one token's side.) */
+export function walletTradeRow(t) {
+  const a = t?.attributes; if (!a) return null; const seq = num(/_(\d+)_\d+$/.exec(String(t.id || ''))?.[1]);
+  return { tx: String(a.tx_hash || ''), at: unix(a.block_timestamp), block: num(a.block_number), seq, kind: a.kind === 'buy' || a.kind === 'sell' ? a.kind : '', gaveMint: String(a.from_token_address || ''), gaveAmount: num(a.from_token_amount), gavePriceUsd: num(a.price_from_in_usd), gotMint: String(a.to_token_address || ''), gotAmount: num(a.to_token_amount), gotPriceUsd: num(a.price_to_in_usd),
+    usd: num(a.volume_in_usd), wallet: String(a.tx_from_address || ''), pool: String(a.pool_address || ''), dex: String(a.pool_dex || ''), anomalous: Boolean(a.is_anomalous) };
+}
+const newestFirst = (a, b) => (b.at ?? 0) - (a.at ?? 0) || (b.block ?? 0) - (a.block ?? 0) || (b.seq ?? 0) - (a.seq ?? 0);
+/** The window a wallet's trades or transfers are asked for: both ends or neither (Coingecko refuses one alone), whole minutes, at most 30 days, never ahead of the clock. Pure. */
+export function walletWindow(from, to, now = Math.floor(_deps.now() / 1000)) {
+  const f = Math.floor(Number(from) / 60) * 60; if (!(f > 0)) return { params: {}, from: null, to: null }; const end = Number(to) > f ? Number(to) : now;
+  const t = Math.min(Math.ceil(end / 60) * 60, Math.floor(now / 60) * 60, f + 30 * 86_400); if (!(t > f)) return { params: {}, from: null, to: null };
+  return { params: { from: isoMinute(f), to: isoMinute(t) }, from: f, to: t };
+}
+/**
+ * A wallet's swaps on Solana, the newest first: the last 7 days, or the window sent (`from`, and `to` when not now).
+ * GET /onchain/networks/{network}/wallets/{address}/trades?token=&from=&to=&include_anomalous=&per_page=, then the cursor
+ * `token` keeps the swaps that touch one mint. Trades Coingecko flags as anomalous stay out unless asked for. `complete` says the
+ * cursor ran out, so every swap of the window is here; when it is false these are the newest `pages` pages of it.
+ */
+export async function walletTrades(address, { network = NETWORK, token = '', from = 0, to = 0, perPage = 100, pages = 1, includeAnomalous = false, ttlMs = 60_000, staleMs = 0, ...rest } = {}) {
+  const who = walletPath(address); const win = walletWindow(from, to); const rows = []; const seen = new Set(); let cursor, n = 0, at = 0, stale = false;
+  while (n < Math.max(1, pages)) {
+    const r = await cgGet(`/onchain/networks/${network}/wallets/${who}/trades`, { ...win.params, token: token ? walletPath(token) : undefined, include_anomalous: includeAnomalous ? 'true' : undefined, per_page: Math.max(1, Math.min(300, perPage)), cursor }, { ttlMs, staleMs, ...rest });
+    n++; at ||= r.at; stale ||= Boolean(r.stale); const page = (Array.isArray(r.body?.data) ? r.body.data : []).map(walletTradeRow).filter(Boolean);
+    for (const t of page) { const k = `${t.tx}:${t.seq}:${t.gaveMint}:${t.gaveAmount}`; if (!seen.has(k)) { seen.add(k); rows.push(t); } }
+    cursor = r.body?.meta?.next_cursor || undefined; if (!cursor || !page.length) { cursor = undefined; break; }
+  }
+  return { address: who, trades: rows.sort(newestFirst), complete: !cursor, pages: n, from: win.from, to: win.to, at: Math.floor((at || _deps.now()) / 1000), stale };
+}
+/**
+ * The tokens that came into a wallet and went out of it on Solana, the newest first: the last 7 days, or the window sent.
+ * GET /onchain/networks/{network}/wallets/{address}/transfers?token=&direction=in|out&from=&to=&per_page=, then the cursor
+ * A swap moves tokens too, so a trade shows here as its two legs. Transfers of the native coin are not in Coingecko's list.
+ */
+export async function walletTransfers(address, { network = NETWORK, token = '', direction = '', from = 0, to = 0, perPage = 100, pages = 1, ttlMs = 60_000, staleMs = 0, ...rest } = {}) {
+  const who = walletPath(address); const win = walletWindow(from, to); const rows = []; const seen = new Set(); let cursor, n = 0, at = 0, stale = false;
+  while (n < Math.max(1, pages)) {
+    const r = await cgGet(`/onchain/networks/${network}/wallets/${who}/transfers`, { ...win.params, token: token ? walletPath(token) : undefined, direction: direction === 'in' || direction === 'out' ? direction : undefined, per_page: Math.max(1, Math.min(300, perPage)), cursor }, { ttlMs, staleMs, ...rest });
+    n++; at ||= r.at; stale ||= Boolean(r.stale); const list = Array.isArray(r.body?.data) ? r.body.data : [];
+    for (const x of list) { const a = x?.attributes; if (!a) continue; const decimals = num(a.decimals); const raw = String(a.amount_raw ?? ''); const amount = num(a.amount) ?? (/^\d+$/.test(raw) && Number.isInteger(decimals) && decimals >= 0 ? Number(raw) / 10 ** decimals : null);
+      const row = { id: String(x.id || ''), tx: String(a.tx_hash || ''), at: unix(a.block_timestamp), block: num(a.block_number), direction: a.direction === 'out' ? 'out' : 'in', mint: String(a.token_address || ''), symbol: String(a.symbol || ''), name: String(a.name || ''), decimals, amount, amountRaw: raw, from: String(a.from_address || ''), to: String(a.to_address || '') };
+      const k = row.id || `${row.tx}:${row.direction}:${row.mint}:${row.amountRaw}`; if (!seen.has(k)) { seen.add(k); rows.push(row); } }
+    cursor = r.body?.meta?.next_cursor || undefined; if (!cursor || !list.length) { cursor = undefined; break; }
+  }
+  return { address: who, transfers: rows.sort(newestFirst), complete: !cursor, pages: n, from: win.from, to: win.to, at: Math.floor((at || _deps.now()) / 1000), stale };
 }
 
 // ---------------------------------------------------------------- 🧲 the megafilter for coins (docs.coingecko.com/reference/coins-megafilter, read on 11 December 2026)

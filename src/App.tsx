@@ -67,7 +67,9 @@ function Frame() {
           <Route path="/parity" element={<ParityPage />} /> {/* ⚖️ the desk, its four other views, and a page per token */}
           <Route path="/parity/movers" element={<ParityPage view="movers" />} />
           <Route path="/parity/window" element={<ParityPage view="window" />} />
-          <Route path="/parity/mine" element={<ParityPage view="mine" />} />
+          <Route path="/parity/wallet" element={<ParityPage view="mine" />} /> {/* 👛 any wallet's tokenized stocks, read only; the address lives in the URL so a reading can be sent as a link */}
+          <Route path="/parity/wallet/:address" element={<ParityPage view="mine" />} />
+          <Route path="/parity/mine" element={<Navigate to="/parity/wallet" replace />} />
           <Route path="/parity/method" element={<ParityPage view="method" />} />
           <Route path="/parity/:asset" element={<ParityPage />} />
           <Route path="/basis" element={<BasisPage />} /> {/* 📐 the perps desk, its two other views, and a page per market */}

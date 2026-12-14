@@ -481,7 +481,7 @@ export function screenFilters(q = {}) {
 /**
  * The tokens on Solana that pass a screen, twenty a page: Coingecko's megafilter for coins, each coin tied to its mint and to the
  * dollars in its pools. Throws a LensError in words for a screen that is not one (400) and for a key the endpoint is not open to (403).
- * A coin with no mint in Coingecko's records, or with no pool its onchain data knows, cannot be read here and is left out of the rows,
+ * A coin with no mint in Coingecko's records, or with no pool on Solana that traded in the last day, cannot be read here and is left out of the rows,
  * and so is one whose pools on Solana hold less than the screen's floor: `leftOut` counts all three, so the list never looks complete
  * when it is not.
  */
@@ -502,7 +502,9 @@ export async function lensScreen(q = {}, ctx = {}) {
   let multi = null; if (withMint.length) { try { multi = await CG.tokensMulti(withMint.map(mintOf), { ttlMs: 60_000, ...quick }); } catch (e) { gaps.push(`The dollars in these tokens' pools could not be read just now (${publicError(e)}).`); } }
   const rows = []; let noPool = 0, thin = 0; const floor = s.filters.liqMin || 0;
   for (const c of withMint) {
-    const mint = mintOf(c); const t = multi?.tokens.get(mint); if (multi && !t) { noPool++; continue; } if (t && floor > 0 && !((t.reserveUsd ?? 0) >= floor)) { thin++; continue; } const top = t?.pools?.[0]; const tx = top ? CG.txForToken(top).h1 : null;
+    const mint = mintOf(c); const t = multi?.tokens.get(mint); const top = t?.pools?.[0];
+    /* no pool Coingecko's onchain data knows, or pools nobody traded in a day: the coin moves elsewhere, and there is nothing here to read or to buy */
+    if (multi && (!t || !top || t.volume24hUsd === 0)) { noPool++; continue; } if (t && floor > 0 && !((t.reserveUsd ?? 0) >= floor)) { thin++; continue; } const tx = top ? CG.txForToken(top).h1 : null;
     rows.push({ mint, symbol: c.symbol || t?.symbol || '', name: c.name || t?.name || '', image: c.image || t?.image || '', coingeckoId: c.id, rank: c.rank, pool: top?.address || '', dex: top?.dex || '', priceUsd: c.priceUsd ?? t?.priceUsd ?? null,
       liquidityUsd: t ? t.reserveUsd : null, volume24hUsd: c.volume24hUsd, onchainVolume24hUsd: t?.volume24hUsd ?? null, marketCapUsd: c.marketCapUsd, fdvUsd: c.fdvUsd, floatPct: c.floatRatio === null ? null : round(c.floatRatio * 100, 1),
       change1hPct: c.changePct['1h'] ?? null, change24hPct: c.changePct['24h'] ?? null, change7dPct: c.changePct['7d'] ?? null, change30dPct: c.changePct['30d'] ?? null, createdAt: top?.createdAt ?? null, buys1h: tx?.buys ?? null, sells1h: tx?.sells ?? null });

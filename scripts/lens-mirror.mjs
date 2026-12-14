@@ -3,8 +3,8 @@
 // repository they are handed). The files are copied byte for byte, never edited there: change them here, then run this again.
 //   node scripts/lens-mirror.mjs <the app's folder>            copy into <folder>/backend
 //   node scripts/lens-mirror.mjs <the app's folder> --check    exit 1 when the copy there is not what is here
-// It writes, at the same paths as here: solana/*.mjs (the Coingecko client, Lens, Watch, their routes, the file helper), tests/*.test.mjs
-// (Lens and Watch; the two tests that need Ember's own modules skip themselves there) and tests/helpers/*.mjs (the hand-written test
+// It writes, at the same paths as here: solana/*.mjs (the Coingecko client, Lens, its wallet reading, Watch, their routes, the file helper), tests/*.test.mjs
+// (Lens, the wallet reading and Watch; the two tests that need Ember's own modules skip themselves there) and tests/helpers/*.mjs (the hand-written test
 // upstream). Beside them: authorities.json (the two addresses that hold Meteora's pools, as the SDKs derive them) and MIRROR.json (a hash
 // of each file, and the commit when this repository has a remote somebody else could find it in). The server, the smoke and the
 // package file in that folder belong to the app's repo and are not touched.
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url)); const args = process.argv.slice(2); const check = args.includes('--check'); const target = args.find(a => !a.startsWith('--'));
 if (!target) { console.error('usage: node scripts/lens-mirror.mjs <the app\'s folder> [--check]'); process.exit(2); }
 const out = join(resolve(target), 'backend'); if (!existsSync(resolve(target, 'app.json'))) { console.error(`${resolve(target)} does not look like the app's folder (no app.json in it)`); process.exit(2); }
-const FILES = ['solana/coingecko.mjs', 'solana/lens.mjs', 'solana/watch.mjs', 'solana/lens-http.mjs', 'solana/fsutil.mjs', 'tests/lens.test.mjs', 'tests/watch.test.mjs', 'tests/helpers/lens-fixtures.mjs', 'tests/helpers/megafilter-fixture.mjs', 'tests/helpers/lens-upstream.mjs'];
+const FILES = ['solana/coingecko.mjs', 'solana/lens.mjs', 'solana/lens-wallet.mjs', 'solana/watch.mjs', 'solana/lens-http.mjs', 'solana/fsutil.mjs', 'tests/lens.test.mjs', 'tests/lens-wallet.test.mjs', 'tests/watch.test.mjs', 'tests/helpers/lens-fixtures.mjs', 'tests/helpers/megafilter-fixture.mjs', 'tests/helpers/wallet-fixture.mjs', 'tests/helpers/lens-upstream.mjs'];
 const sha = b => createHash('sha256').update(b).digest('hex'); const git = (...a) => { try { return execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 /* a commit is worth naming only where it can be looked up: a clone with no remote (a folder kept by unzipping releases over it) names none. A token in the remote's address is never written down */
 const remote = git('remote', 'get-url', 'origin').replace(/\/\/[^/@]*@/, '//'); const commit = remote ? git('rev-parse', 'HEAD') : ''; const dirty = Boolean(commit && git('status', '--porcelain', '--', ...FILES));

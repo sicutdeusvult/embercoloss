@@ -1,13 +1,14 @@
 # Lens and Watch
 
 Two features of the Ember Seeker app that live on this server. **Lens** reads any Solana token before a buy: is anything about it
-built to trap a buyer, who got in first and are they still there, is there a way out. **Watch** follows the tokens a wallet chooses and
+built to trap a buyer, who got in first and are they still there, is there a way out. It reads a wallet the same way, from its
+address alone: what is in it, and how much of that could be sold for what it says it is worth. **Watch** follows the tokens a wallet chooses and
 pushes an alert when one moves. Both read Coingecko's onchain API with this server's key, so the phone holds none. They were built
 from 1 December 2026 for Long Tail's track for Seeker apps with Coingecko data. The app is in its own repository, and
 `node scripts/lens-mirror.mjs <app folder>` copies this code into its `backend/` folder, so that repository runs the same backend on
 its own (`--check` says whether the copy is still the same as here).
 
-Code: `solana/lens.mjs`, `solana/watch.mjs`, `solana/lens-http.mjs`, and the Coingecko client `solana/coingecko.mjs`.
+Code: `solana/lens.mjs`, `solana/lens-wallet.mjs` (a wallet, read), `solana/watch.mjs`, `solana/lens-http.mjs`, and the Coingecko client `solana/coingecko.mjs`.
 
 ## Lens
 
@@ -134,14 +135,69 @@ A row has the shape of a Trending row with more beside it:
 
 and the answer carries `title`, `words` (what was asked for, a phrase a line), `page`, `pages`, `total` (Coingecko's count of every
 coin that passes, from the `total` header), `more`, `liqMinUsd`, and `leftOut: { noMint, noPool, thin }`: a coin with no mint in
-Coingecko's records, or with no pool its onchain data knows, cannot be read by Lens, and one whose pools on Solana hold less than
-`liq_min` is not worth listing; all three are left out of the rows and counted, so a list never looks complete when it is not.
+Coingecko's records, or with no pool its onchain data knows, cannot be read by Lens; one that has a pool nobody traded in a day
+is counted with those (`noPool`), because its move happened on other venues and there is nothing on Solana to read or to buy; and
+one whose pools on Solana hold less than `liq_min` is not worth listing. All of them are left out of the rows and counted, so a
+list never looks complete when it is not.
 `total` counts what passed Coingecko's screen, before any of that. A figure Coingecko did not send is `null`, never zero. No verdict in the list, as in the other feeds:
 the app opens Lens on the row's `mint`.
 
 On a Demo key the megafilter is not asked: the route answers 403 with `code: "PLAN"` and the reason, `GET /lens/screens` says
 `available: false`, and Trending and New are untouched. A page of a screen costs two requests to Coingecko, none for the next two
 minutes.
+
+### A wallet, read
+
+`GET /api/solana/lens/wallet?q=<anything scanned>` reads a wallet from its address: an address, a link to a wallet's page (an
+explorer, a portfolio), a Solana Pay request (the wallet it pays), or text with an address in it. Nothing is connected and nothing
+is signed. Coingecko's four wallet endpoints stand behind it (the Analyst plan and above; all four have covered Solana since
+1 December 2026, by its changelog):
+
+| Endpoint | What the reading takes |
+|---|---|
+| `GET /onchain/wallets/{address}/balances` | every holding with its price, its value, its change over a day and the dollars in its token's pools; the wallet's total and its count of holdings (up to 200 holdings, the most valuable first) |
+| `GET /onchain/wallets/{address}/pnl` | what the wallet took out and what it is sitting on, token by token, counted by Coingecko from the swaps it indexed (300 tokens) |
+| `GET /onchain/networks/solana/wallets/{address}/trades` | its swaps of the last seven days (100, the newest first) |
+| `GET /onchain/networks/solana/wallets/{address}/transfers` | the tokens that came in and went out in the same seven days (100; the native coin's transfers are not in Coingecko's list) |
+
+One part is Lens's own reading of those figures and is named so on every line that carries it, **the way out**. A holding is worth
+its balance at the last price only if somebody pays that price for all of it. Each holding's value is set against the dollars in
+its token's pools as if they were one constant-product pool with half of them on the paying side: selling `V` dollars of a token
+into `Q` dollars pays `V*Q/(Q+V)`. A holding gives up less than 2% that way (`liquid`), up to 20% (`heavy`) or more (`stuck`); one
+with a price and no pool figure is `unknown` and is left out of the sum, never counted in full; one with no price is worth nothing
+here. It is an estimate (a concentrated pool can pay more near the price, an empty side less) and it is called one.
+
+The answer:
+
+```
+{ ok, kind: "wallet", address, at, updatedAt, verdict, findings, gaps, read: { pnl, trades, transfers },
+  totals: { valueUsd, holdings, read, priced, unpriced, dayUsd, dayPct, exitUsd, exitOfUsd, exitPct, exitUnknownUsd },
+  allocation: { top: { mint, symbol, pct }, top3Pct, solPct, dollarsPct },
+  holdings: [{ mint, symbol, name, type, balance, priceUsd, valueUsd, sharePct, change24hPct, poolsUsd,
+               exit: { usd, lossPct, level }, pnl: { avgBuyUsd, buys, sells, boughtUsd, soldUsd, realizedUsd, unrealizedUsd } }],
+  rest: { count, valueUsd },      // holdings past the forty listed
+  pnl: { realizedUsd, unrealizedUsd, tokens, best, worst },
+  activity: { rows, more, swaps, in, out, lastAt },   // swaps and transfers in one list, the newest first
+  came: [{ mint, symbol }] }      // held, arrived by transfer this week, never bought in a swap Coingecko indexed
+```
+
+The findings keep Lens's vocabulary (`{ id, level, title, text, source }`, the red ones first): `exit` (how much of the wallet
+could come out: red under half, to weigh under 90%, clean above), `out:<mint>` (a holding larger than its pools can pay, the
+three largest), `one` (one token is half the wallet or more: a fact when it is SOL or a dollar, to weigh otherwise), `worth`,
+`unpriced`, `pnl`, `came` and `activity`. The verdict counts them: "Worth less than it says", "N things to weigh", "What it says
+it is worth, it could sell"; a wallet that holds nothing reads "Nothing to read", and one whose way out could not be estimated
+"Too little to go on", never clean. A part Coingecko could not send (its PnL, its trades, its transfers) is a line in `gaps` and
+`false` in `read`, so "not read" is never taken for "nothing happened"; the holdings are what the reading stands on, and without
+them the route answers Coingecko's error.
+
+`GET /lens?q=<address>` on an address that is no token now answers its 404 with `readAs: "wallet"`, so the app can offer the
+wallet reading for the same scan. A reading costs four requests (five for a wallet of over a hundred tokens) and is kept
+`LENS_WALLET_SEC`. An address is something anybody may type, and every new one spends the server's key: the server reads
+`COINGECKO_WALLET_READS` wallets fresh in a minute (30) and `COINGECKO_WALLET_DAILY` in a day by UTC (1,000), both counted
+together with Parity's wallet view, and past either answers 429 with `code: "WALLET_BUSY"` and when to come back; the route
+takes 20 requests a minute from one visitor. The day's count is what protects the key's month: 5,000 requests a day at the most,
+whoever types. On a Demo key the endpoints are not asked: the route answers 403 with `code: "PLAN"`. `GET /lens/status` carries
+`wallets: { available, keptSec, perMin, perDay, readToday }`.
 
 ## Watch
 
@@ -182,13 +238,16 @@ Watch's routes stay open while emergency fee routing is on: they move nothing.
 
 ## Settings
 
-`COINGECKO_API_KEY` is the only one that is needed, and Parity already needs it. The holders, the trades in a range and the liquidity
-events are on the Analyst plan and above.
+`COINGECKO_API_KEY` is the only one that is needed, and Parity already needs it. The holders, the trades in a range, the liquidity
+events and the four wallet endpoints are on the Analyst plan and above.
 
 | Setting | Default | |
 |---|---|---|
 | `LENS_CACHE_SEC` | 45 | how long one token's reading is kept |
 | `LENS_FIRST_PAGES` | 4 | pages of 300 trades read for a token's first minutes |
+| `LENS_WALLET_SEC` | 60 | how long one wallet's reading is kept (at least 10) |
+| `COINGECKO_WALLET_READS` | 30 | wallets the server reads fresh in a minute, Lens and Parity together (600 at most) |
+| `COINGECKO_WALLET_DAILY` | 1000 | wallets the server reads fresh in a day by UTC, both together |
 | `SOLANA_WATCH` | on | `0` turns Watch off |
 | `SOLANA_WATCH_FILE` | beside the launches | where the lists are kept |
 | `WATCH_EVERY_S` | 60 | seconds between rounds (at least 20) |
@@ -198,18 +257,21 @@ events are on the Analyst plan and above.
 What a reading costs: seven requests to Coingecko the first time a token is read by its mint (one more when it came as a pool, a
 name or a Coingecko page), none for the next 45 seconds, and six after that for a settled token (its first trades are kept). A round
 of Watch costs one request per fifty watched tokens, plus at most ten holder reads. A page of a screen costs two (the megafilter and
-the pools of its tokens), plus one for Coingecko's list of coins twice a day.
+the pools of its tokens), plus one for Coingecko's list of coins twice a day. A wallet's reading costs four (five for a wallet of
+over a hundred tokens), none for the next minute.
 
 ## Checking it
 
 ```
-npm run test:lens        37 tests on fixtures in Coingecko's shapes, offline
-npm run lens:smoke       12 checks over HTTP on a throwaway demo server, offline
+npm run test:lens        45 tests on fixtures in Coingecko's shapes, offline
+npm run lens:smoke       14 checks over HTTP on a throwaway demo server, offline
 npm run lens:fixtures    the same server kept up, to look at the app against it (every screen says "Test fixtures, not market data")
 npm run lens:doctor      LIVE: every endpoint with your own key, that a trade's block is its Solana slot, that the range endpoint
-                         reaches a new token's first minute, that the megafilter keeps the bounds and the order it was sent
-                         (the screener was written from its reference page and has not been called from here);
-                         --push "ExponentPushToken[...]" sends one real notification
+                         reaches a new token's first minute, that the megafilter keeps the bounds and the order it was sent,
+                         and a wallet through the four wallet endpoints: the one behind a trade it has just read, so that swap
+                         has to be in the wallet's own trades, on the same side (the screener and the wallet reading were
+                         written from their reference pages and have not been called from here);
+                         --wallet <address or link> reads another wallet; --push "ExponentPushToken[...]" sends one real notification
 ```
 
 The doctor is the half that cannot run here: it needs the key and the network. Run it before a deploy and after a plan change.
@@ -221,6 +283,12 @@ The doctor is the half that cannot run here: it needs the key and the network. R
   token whose first pool is not among the twenty Coingecko lists first is read from the oldest pool that is.
 - Coingecko keeps liquidity events for PumpSwap and Meteora DAMM v2 pools only, from May 2026 on; for any other pool the card says so.
 - A screen is held to coins Coingecko lists (a coin id, a market cap): a token that only its onchain data knows is in Trending and
-  New and in no screen. A screen's volume is the coin's on every venue, not its pools' on Solana; the row carries both.
+  New and in no screen. A screen's volume is the coin's on every venue, not its pools' on Solana; the row carries both, and a
+  coin whose pools on Solana traded nothing in a day is left out (it passed the screen on another chain's trading).
 - Coingecko's holders are in beta there. A list that does not come is a gap in the reading, never a clean one.
+- A wallet's way out is an estimate from the dollars in each token's pools, not a quote: it does not know how a pool's liquidity
+  is spread, and it prices each holding alone (two holdings sold into one pool pay less than the sum). A wallet's PnL is
+  Coingecko's count from the swaps it indexed, so a token that came in by transfer has no buying price. The reading lists forty
+  holdings of the 200 it reads and the last thirty moves of seven days, and says what it left out.
+- An address says nothing about what it is: a token's mint read as a wallet is a wallet that holds nothing, and the answer says so.
 - A top holder moving tokens to another wallet reads as selling: the chain does not say why a balance fell.

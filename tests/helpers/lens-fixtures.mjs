@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { megafilterAnswer, megafilterCoinOf } from './megafilter-fixture.mjs';
+import { walletAnswer, walletRoute } from './wallet-fixture.mjs';
 
 export const NOW = 1_796_414_400; // 2026-12-04T20:00:00Z
 export const KEY = 'CG-testkeytestkeytestkey0000'; // not a key: a made-up string the fake upstream asks for, which the tests then look for in every log and answer to show a real one would not be printed
@@ -151,6 +152,7 @@ export function upstream({ now = () => NOW, universe = UNIVERSE, fail = null, ca
     const f = fail?.(p, u); if (f) return f; const ok = body => ({ status: 200, body }); let m;
     if (p === '/ping') return ok({ gecko_says: '(V3) To the Moon!' });
     if (p === '/coins/megafilter') return megafilter(universe, q, t);
+    { const wr = walletRoute(p); if (wr) return walletAnswer(walletBooks(universe, t)[wr[1]] || { holdings: [], pnl: { tokens: [] }, trades: [], transfers: [] }, wr[1], wr[0], q, t); } /* 👛 the four wallet endpoints: a wallet nobody wrote holds nothing */
     if (p === '/coins/list') { const withPlatform = q.get('include_platform') === 'true'; return ok([...universe.filter(x => x.cg && !x.unlisted).map(x => ({ id: x.cg, symbol: x.sym.toLowerCase(), name: x.name, ...(withPlatform ? { platforms: { solana: x.mint } } : {}) })), ...OTHER_COINS.map(c => ({ id: c.cg, symbol: c.sym.toLowerCase(), name: c.name, ...(withPlatform ? { platforms: c.platform ? { [c.platform]: c.mint } : {} } : {}) }))]); }
     if (p === '/coins/categories/list') return ok(CATEGORIES.map(([category_id, name]) => ({ category_id, name })));
     if (p === '/key') return ok({ plan: 'Analyst', rate_limit_request_per_minute: 500, monthly_call_credit: 500_000, current_total_monthly_calls: 2100, current_remaining_monthly_calls: 497_900 });
@@ -193,4 +195,43 @@ const round2 = v => Math.round(v * 100) / 100;
 const megafilter = (universe, q, t) => megafilterAnswer([...universe.filter(x => x.cg && x.coin).map(x => megafilterCoinOf({ id: x.cg, symbol: x.sym, name: x.name, image: `https://static.example/${x.id}.png`, price: priceOf(x, t), supply: x.supply, platform: 'solana', coin: x.coin }, t)),
   ...OTHER_COINS.map(x => megafilterCoinOf({ id: x.cg, symbol: x.sym, name: x.name, image: `https://static.example/${x.cg}.png`, price: x.price, supply: x.coin.fdv / x.price, platform: x.platform, coin: x.coin }, t))], q);
 /** A fetch() over the fake upstream, in the shape the Coingecko client calls it. */
+/**
+ * 👛 The wallets these fixtures know, by address, in tests/helpers/wallet-fixture.mjs's shape. Every one is a key derived from a label
+ * (addr()), so no wallet that exists is ever shown with a made-up figure.
+ *   WALLETS.dev      RUGGY's developer: most of it is RUGGY, far more than RUGGY's pools could pay for; some TRAP that came in by
+ *                    transfer and was never bought; a token with no price and one Coingecko cannot resolve; SOL, dollars, a little SOLID.
+ *                    Its first RUGGY buy is the first trade of RUGGY's own pool: one swap, in the token's trades and in the wallet's
+ *   WALLETS.steady   SOL, dollars and SOLID: all of it could be sold for what it says
+ *   any other        holds nothing
+ */
+export const WALLETS = { dev: addr('RUGGY-dev'), steady: addr('steady-holder'), nobody: addr('nobody-at-all') };
+export const SOL_PRICE = 212.4; const NOPRC = addr('token-without-a-price'), LOST = addr('token-nobody-resolves'), GONE = addr('token-sold-out-of');
+export function walletBooks(universe = UNIVERSE, t = NOW) {
+  const u = id => universe.find(x => x.id === id) || UNIVERSE.find(x => x.id === id); const px = id => priceOf(u(id), t); const pools = id => u(id).pools.reduce((a, p) => { const [x, y] = reserveOf(p, t); return a + x + y; }, 0);
+  const tok = (id, balance, extra = {}) => ({ mint: u(id).mint, symbol: u(id).sym, name: u(id).name, decimals: u(id).decimals, type: 'spl', balance, price: px(id), change: u(id).pools[0].change24, reserve: pools(id), cg: u(id).cg || null, ...extra });
+  const sol = balance => ({ mint: WSOL, symbol: 'SOL', name: 'Solana', decimals: 9, type: 'native', balance, price: SOL_PRICE, change: 1.5, reserve: null, cg: 'solana' }); const usdc = balance => ({ mint: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, type: 'spl', balance, price: 1, change: 0, reserve: 900_000_000, cg: 'usd-coin' });
+  /* the developer's first buy is the pool's own first trade (tradesOf(RUGGY)[0]): the same transaction, read from the wallet's side */
+  const buyTx = 'FxDevBuysRuggy'.padEnd(64, 'w'); const open = tradesOf(u('RUGGY'), t)[0].attributes; const openAgo = t - Math.floor(Date.parse(open.block_timestamp) / 1000);
+  return {
+    [WALLETS.dev]: {
+      holdings: [sol(12.5), usdc(1840), tok('RUGGY', 124_000_000), tok('SOLID', 9000), tok('TRAP', 220_000_000),
+        { mint: NOPRC, symbol: 'NOPRC', name: 'No Price Yet', decimals: 6, type: 'spl', balance: 1_000_000, price: null, change: null, reserve: null, cg: null },
+        { mint: LOST, symbol: '', name: '', decimals: null, type: 'spl', balance: null, raw: '12345', price: null, change: null, reserve: null, cg: null }],
+      pnl: { tokens: [
+        { mint: u('RUGGY').mint, symbol: 'RUGGY', name: 'Ruggy Dog', decimals: 6, realized: 0, unrealized: 124_000_000 * px('RUGGY') - 900, avgBuy: 900 / 124_000_000, avgSell: 0, buys: 2, sells: 0, bought: 124_000_000, sold: 0, boughtUsd: 900, soldUsd: 0 },
+        { mint: u('SOLID').mint, symbol: 'SOLID', name: 'Solid Coin', decimals: 9, realized: 310, unrealized: 9000 * (px('SOLID') - 0.15), avgBuy: 0.15, avgSell: 0.181, buys: 2, sells: 1, bought: 19_000, sold: 10_000, boughtUsd: 2850, soldUsd: 1810 },
+        { mint: GONE, symbol: 'GONE', name: 'Gone Coin', decimals: 6, realized: -480, unrealized: 0, avgBuy: 0.02, avgSell: 0.008, buys: 3, sells: 2, bought: 40_000, sold: 40_000, boughtUsd: 800, soldUsd: 320 }] },
+      trades: [
+        { ago: openAgo - 240, kind: 'buy', gave: [WSOL, 897 / SOL_PRICE, SOL_PRICE], got: [u('RUGGY').mint, 94_000_000, 897 / 94_000_000], usd: 897, dex: 'pumpswap', pool: u('RUGGY').pools[0].address, tx: buyTx },
+        { ago: openAgo, kind: 'buy', gave: [open.from_token_address, Number(open.from_token_amount), Number(open.price_from_in_usd)], got: [open.to_token_address, Number(open.to_token_amount), Number(open.price_to_in_usd)], usd: Number(open.volume_in_usd), dex: open.pool_dex, pool: open.pool_address, tx: open.tx_hash },
+        { ago: 2 * 86_400, kind: 'sell', gave: [u('SOLID').mint, 10_000, 0.181], got: [USDC, 1810, 1], usd: 1810, dex: 'raydium-clmm', tx: 'FxDevSellsSolid'.padEnd(64, 'w') },
+        { ago: 6 * 86_400, kind: 'sell', gave: [GONE, 25_000, 0.008], got: [WSOL, 200 / SOL_PRICE, SOL_PRICE], usd: 200, dex: 'pumpswap', tx: 'FxDevSellsGone'.padEnd(64, 'w') }],
+      transfers: [
+        { ago: openAgo - 240, dir: 'in', mint: u('RUGGY').mint, symbol: 'RUGGY', name: 'Ruggy Dog', decimals: 6, amount: 94_000_000, other: u('RUGGY').pools[0].address, tx: buyTx }, /* the swap's own leg: not a second line */
+        { ago: 86_400, dir: 'out', mint: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, amount: 500, other: addr('a-friend') },
+        { ago: 2 * 86_400 + 600, dir: 'in', mint: u('TRAP').mint, symbol: 'TRAP', name: 'Trap Token', decimals: 6, amount: 220_000_000, other: addr('TRAP-dev') }],
+    },
+    [WALLETS.steady]: { holdings: [sol(40), usdc(12_000), tok('SOLID', 20_000)], pnl: { tokens: [{ mint: u('SOLID').mint, symbol: 'SOLID', name: 'Solid Coin', decimals: 9, realized: 0, unrealized: 20_000 * (px('SOLID') - 0.12), avgBuy: 0.12, avgSell: 0, buys: 4, sells: 0, bought: 20_000, sold: 0, boughtUsd: 2400, soldUsd: 0 }] }, trades: [], transfers: [] },
+  };
+}
 export function fakeFetch(opts = {}) { const answer = upstream(opts); return async (url, init) => { const r = answer(String(url), init || {}); const text = typeof r.body === 'string' ? r.body : JSON.stringify(r.body); const headers = Object.fromEntries(Object.entries(r.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v)])); return { ok: r.status >= 200 && r.status < 300, status: r.status, statusText: String(r.status), headers: { get: name => headers[String(name).toLowerCase()] ?? null }, text: async () => text, json: async () => JSON.parse(text) }; }; }

@@ -11,6 +11,8 @@
 //                                             category, order, page, and liq_min (the least its pools on Solana hold; $5,000 when not
 //                                             sent). A preset's bounds can be laid over the same way
 //   GET  /lens/screens[?categories=1]         the screens on offer, the bounds a caller may send, whether this server's key can screen at all
+//   GET  /lens/wallet?q=<address | link>      one wallet, read (Coingecko's four wallet endpoints): what it holds and what that is worth, how much
+//                                             of it the pools could pay for, what it made, what it did this week. Any address, nothing connected
 //   GET  /lens/status                         is Lens live here, whose data stands behind it, where the levels turn (never the key)
 //   POST /watch/challenge  { wallet }         the message the wallet signs to sign in (free: a message, not a transaction)
 //   POST /watch/session    { wallet, message | messageBase64, signature }   → { session }
@@ -27,6 +29,7 @@
 //   POST /watch/round                         DEMO SERVERS ONLY: run one round now, so a test or a rehearsal does not wait a minute for it
 // The session travels in the body, never in the address of a request, so it stays out of every access log.
 import * as L from './lens.mjs';
+import * as LW from './lens-wallet.mjs';
 import * as W from './watch.mjs';
 import { CgError, scrub, cgConfig } from './coingecko.mjs';
 
@@ -39,8 +42,10 @@ export function emberReader(ctx) {
 }
 function fail(json, res, e) {
   if (e instanceof L.LensError || e instanceof W.WatchError) return json(res, e.statusCode || 400, { error: e.message, code: e.code }, { 'cache-control': 'no-store' });
+  /* the wallets of the minute, or of the day, are spent: this server's own bound, said in its own words with the seconds to wait (not "Coingecko could not be read") */
+  if (e instanceof CgError && e.code === 'WALLET_BUSY') return json(res, 429, { error: e.message, code: e.code, ...(e.retryAfterS ? { retryAfterS: e.retryAfterS } : {}) }, { 'cache-control': 'no-store', ...(e.retryAfterS ? { 'retry-after': String(e.retryAfterS) } : {}) });
   if (e instanceof CgError) { const noKey = e.code === 'NO_KEY'; const refused = e.status === 401 || e.status === 403;
-    return json(res, noKey ? 503 : e.code === 'LOCAL_BUDGET' || e.status === 429 ? 429 : 502, { error: noKey ? 'This server has no Coingecko API key, so there is nothing to read. Set COINGECKO_API_KEY and restart.' : refused ? `Coingecko refused this server's key for that read (${publicError(e)}). The holders, the first trades and the liquidity events need the Analyst plan or above.` : `Coingecko could not be read just now: ${publicError(e)}`, code: e.code || 'UPSTREAM', live: !noKey }, { 'cache-control': 'no-store' }); }
+    return json(res, noKey ? 503 : e.code === 'LOCAL_BUDGET' || e.status === 429 ? 429 : 502, { error: noKey ? 'This server has no Coingecko API key, so there is nothing to read. Set COINGECKO_API_KEY and restart.' : refused ? `Coingecko refused this server's key for that read (${publicError(e)}). The holders, the first trades, the liquidity events and a wallet's four reads need the Analyst plan or above.` : `Coingecko could not be read just now: ${publicError(e)}`, code: e.code || 'UPSTREAM', live: !noKey }, { 'cache-control': 'no-store' }); }
   if (Number.isInteger(e?.statusCode)) return json(res, e.statusCode, { error: publicError(e) }, { 'cache-control': 'no-store' });
   return json(res, 400, { error: publicError(e) }, { 'cache-control': 'no-store' });
 }
@@ -49,11 +54,15 @@ export async function handleLens(req, res, p, url, ctx) {
   const { json, readJson, rate } = ctx; const get = req.method === 'GET', post = req.method === 'POST'; const lensPath = p === '/lens' || p.startsWith('/lens/'), watchPath = p === '/watch' || p.startsWith('/watch/'); if (!lensPath && !watchPath) return false;
   const ember = emberReader(ctx); const rctx = { demo: Boolean(ctx.demo), ember }; W.watchConfigure({ demo: Boolean(ctx.demo) });
   try {
-    if (p === '/lens' && get) { rate(req, 'lens', 30); json(res, 200, await L.lens(url.searchParams.get('q') ?? url.searchParams.get('token') ?? '', rctx), { 'cache-control': 'no-store' }); return true; }
+    if (p === '/lens' && get) { rate(req, 'lens', 30); const q = url.searchParams.get('q') ?? url.searchParams.get('token') ?? ''; let v; try { v = await L.lens(q, rctx); } catch (e) { /* an address that is no token and no pool may be a wallet: the answer says where a wallet is read */
+        if (e instanceof L.LensError && e.code === 'UNKNOWN' && LW.parseWallet(q).kind === 'wallet') { json(res, 404, { error: `${e.message} If it is a wallet, it can be read as one.`, code: e.code, readAs: 'wallet' }, { 'cache-control': 'no-store' }); return true; } throw e; }
+      json(res, 200, v, { 'cache-control': 'no-store' }); return true; }
+    /* a wallet: its own budget, because an address is something anybody may type and a new one costs four requests (the server counts the wallets it reads fresh as well) */
+    if (p === '/lens/wallet' && get) { rate(req, 'lens-wallet', 20); json(res, 200, await LW.lensWallet(url.searchParams.get('q') ?? url.searchParams.get('address') ?? '', rctx), { 'cache-control': 'no-store' }); return true; }
     if (p === '/lens/feed' && get && url.searchParams.get('kind') === 'screen') { rate(req, 'lens-screen', 20); json(res, 200, await L.lensScreen(Object.fromEntries(url.searchParams), rctx), { 'cache-control': 'public, max-age=30' }); return true; }
     if (p === '/lens/feed' && get) { rate(req, 'lens', 30); json(res, 200, await L.lensFeed(url.searchParams.get('kind') === 'new' ? 'new' : 'trending', { duration: url.searchParams.get('duration') || '1h', limit: Number(url.searchParams.get('limit')) || 20 }, rctx), { 'cache-control': 'public, max-age=15' }); return true; }
     if (p === '/lens/screens' && get) { rate(req, 'lens-status', 60); json(res, 200, await L.lensScreens({ categories: url.searchParams.get('categories') === '1' }, rctx), { 'cache-control': 'public, max-age=60' }); return true; }
-    if (p === '/lens/status' && get) { rate(req, 'lens-status', 60); json(res, 200, { ...L.lensStatus(rctx), watch: W.watchStatus() }, { 'cache-control': 'no-store' }); return true; }
+    if (p === '/lens/status' && get) { rate(req, 'lens-status', 60); json(res, 200, { ...L.lensStatus(rctx), wallets: LW.walletStatus(), watch: W.watchStatus() }, { 'cache-control': 'no-store' }); return true; }
     if (p === '/watch/status' && get) { rate(req, 'lens-status', 60); json(res, 200, { ok: true, ...(ctx.demo ? { demo: true } : {}), ...W.watchStatus() }, { 'cache-control': 'no-store' }); return true; }
     if (watchPath && post) {
       if (!W.watchOn()) { json(res, 503, { error: 'Watch is turned off on this server.', code: 'OFF' }); return true; }

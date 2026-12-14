@@ -9,7 +9,11 @@
 // The megafilter for coins (GET /coins/megafilter, read on 11 December 2026) is answered by the function the Lens fixtures use
 // (tests/helpers/megafilter-fixture.mjs, which imports nothing), from each token's `coin` block: what Coingecko holds for it as a
 // coin (market cap, the volume on every venue, the change by window).
+// The four wallet endpoints (balances, PnL, trades, transfers; read on 14 December 2026) are answered by tests/helpers/wallet-fixture.mjs
+// (which imports nothing either) from one hand-written wallet, walletBook() below: every address holds it, except EMPTY_WALLET, and
+// TRADER (the wallet behind the newest trade of every pool here) holds it with those swaps among its own.
 import { megafilterAnswer, megafilterCoinOf } from './megafilter-fixture.mjs';
+import { walletAnswer, walletRoute } from './wallet-fixture.mjs';
 export const NOW = 1_796_155_200; // 2026-12-01T20:00:00Z: Tuesday 15:00 in New York, the regular session
 export const KEY = 'CG-testkeytestkeytestkey0000';
 // NVDAx, TSLAx and SPYx carry the mint addresses the demo's own stock list uses (solana/demo.mjs), so the demo's Discount Window coin ($PARV) finds its basket on the fixture desk as it does on a live one.
@@ -112,12 +116,9 @@ export function upstream({ now = () => NOW, universe = UNIVERSE, basis = 'raw', 
     }
     if ((m = /^\/onchain\/networks\/solana\/pools\/([^/]+)\/trades$/.exec(p))) {
       const x = universe.find(z => z.pools.some((_, i) => poolAddr(z, i) === m[1])); if (!x) return ok({ data: [] }); const raw = rawOf(x); const px = basis === 'scaled' ? raw / (x.m ?? 1) : raw; const mint = MINTS[x.sym];
-      return ok({ data: Array.from({ length: 6 }, (_, i) => { const buy = i % 2 === 0; const usd = 500 + i * 250; const tokens = usd / px; return { id: `trade${i}`, type: 'trade', attributes: { block_number: 300_000_000 - i, tx_hash: `Sig${x.sym}${i}`.padEnd(64, 'x'), tx_from_address: `Wallet${i}`.padEnd(44, '1'), from_token_amount: String(buy ? usd : tokens), to_token_amount: String(buy ? tokens : usd), price_from_in_currency_token: '1', price_to_in_currency_token: '1', price_from_in_usd: String(buy ? 1.0001 : px), price_to_in_usd: String(buy ? px : 1.0001), block_timestamp: iso(t - 20 - i * 30), kind: buy ? 'buy' : 'sell', volume_in_usd: String(usd), from_token_address: buy ? USDC : mint, to_token_address: buy ? mint : USDC, is_anomalous: false } }; }) });
+      return ok({ data: Array.from({ length: 6 }, (_, i) => { const buy = i % 2 === 0; const usd = 500 + i * 250; const tokens = usd / px; return { id: `trade${i}`, type: 'trade', attributes: { block_number: 300_000_000 - i, tx_hash: `Sig${x.sym}${i}`.padEnd(64, 'x'), tx_from_address: i === 0 ? TRADER : `Wallet${i}`.padEnd(44, '1'), from_token_amount: String(buy ? usd : tokens), to_token_amount: String(buy ? tokens : usd), price_from_in_currency_token: '1', price_to_in_currency_token: '1', price_from_in_usd: String(buy ? 1.0001 : px), price_to_in_usd: String(buy ? px : 1.0001), block_timestamp: iso(t - 20 - i * 30), kind: buy ? 'buy' : 'sell', volume_in_usd: String(usd), from_token_address: buy ? USDC : mint, to_token_address: buy ? mint : USDC, is_anomalous: false } }; }) });
     }
-    if ((m = /^\/onchain\/wallets\/([^/]+)\/balances$/.exec(p))) { const n = bySym('NVDAx', universe), s = bySym('SPYx', universe); const px = z => (basis === 'scaled' ? rawOf(z) / (z.m ?? 1) : rawOf(z)); return ok({ data: { id: m[1], type: 'wallet_token_balances', attributes: { wallet_address: m[1], total_value_usd: '9000', total_holdings: 3, networks: [{ network: 'solana', holdings: 3, value_usd: '9000', last_updated_at: iso(t) }], balances: [
-      { address: MINTS.NVDAx, name: n.name, symbol: 'NVDAx', network: 'solana', token_type: 'spl', decimals: 8, balance: '10', balance_raw: '1000000000', price_usd: String(px(n)), value_usd: String(10 * px(n)), coingecko_coin_id: null, h24_price_change_percentage: '1.2', total_reserve_in_usd: '1450000' },
-      { address: MINTS.SPYx, name: s.name, symbol: 'SPYx', network: 'solana', token_type: 'spl', decimals: 8, balance: '2.5', balance_raw: '250000000', price_usd: String(px(s)), value_usd: String(2.5 * px(s)), coingecko_coin_id: null, h24_price_change_percentage: '0.3', total_reserve_in_usd: '2000000' },
-      { address: USDC, name: 'USD Coin', symbol: 'USDC', network: 'solana', token_type: 'spl', decimals: 6, balance: '5000', balance_raw: '5000000000', price_usd: '1.0001', value_usd: '5000.5', coingecko_coin_id: 'usd-coin', h24_price_change_percentage: '0', total_reserve_in_usd: '900000000' }] } } }); }
+    { const wr = walletRoute(p); if (wr) return walletAnswer(wr[1] === EMPTY_WALLET ? { holdings: [], pnl: { tokens: [] }, trades: [], transfers: [] } : wr[1] === TRADER ? traderBook(universe, basis) : walletBook(universe, basis), wr[1], wr[0], q, t); }
     if (p === '/coins/megafilter') return megafilterAnswer(megafilterCoins(universe, t, basis), q);
     if (p === '/coins/list') { const wp = q.get('include_platform') === 'true'; return ok([...universe.filter(x => x.coin && !x.unlisted).map(x => ({ id: coinId(x), symbol: x.sym.toLowerCase(), name: x.name, ...(wp ? { platforms: { solana: MINTS[x.sym] } } : {}) })), ...OTHER_STOCKS.map(c => ({ id: c.cg, symbol: c.sym.toLowerCase(), name: c.name, ...(wp ? { platforms: { [c.platform]: c.mint } } : {}) }))]); }
     if (p === '/coins/categories/list') return ok(CATEGORIES.map(([category_id, name]) => ({ category_id, name })));
@@ -129,6 +130,50 @@ export function upstream({ now = () => NOW, universe = UNIVERSE, basis = 'raw', 
       tokens: [{ id: `${m[1]}-xstock`, symbol: x.sym.toLowerCase(), name: x.name, issuer_details: { id: 'backed-xstocks', name: 'xStocks' }, platforms: { solana: MINTS[x.sym], ethereum: '0x0000000000000000000000000000000000000001' } }, ...(x.under === 'TSLA' ? [{ id: 'tesla-ondo', symbol: 'tslaon', name: 'Tesla (Ondo Tokenized Stock)', issuer_details: { id: 'ondo', name: 'Ondo' }, platforms: { solana: MINTS.TSLAon, ethereum: '0x0000000000000000000000000000000000000002' } }, { id: 'tesla-other', symbol: 'btsla', name: 'Tesla elsewhere', issuer_details: { id: 'other', name: 'Other' }, platforms: { ethereum: '0x0000000000000000000000000000000000000003' } }] : [])] }); }
     return { status: 404, body: { error: `fixture has no ${p}` } };
   };
+}
+/** A wallet that holds nothing, for the page that has to say so. No key exists for it that anyone holds: it is a label, not a wallet. */
+export const EMPTY_WALLET = 'EmptyWa11etFixture11111111111111111111111111';
+/** The wallet behind the newest trade of every pool in these fixtures (a label too). Its own trades hold those swaps: see traderBook(). */
+export const TRADER = 'DeskTraderFixture'.padEnd(44, '1');
+const DOGT = 'DogThingFixtureToken11111111111111111111111'; const SOL_PRICE = 220.5;
+/**
+ * The one wallet these fixtures know, in tests/helpers/wallet-fixture.mjs's shape. It holds two tokens of the desk, dollars and SOL;
+ * it bought NVDAx a minute and a half ago 30 bps above the pool's price, sold all its TSLAx a day ago and bought its SPYx three days
+ * ago; one trade is not a token of the desk, one is flagged anomalous, one is older than a week. Its PnL is written to agree with that.
+ */
+export function walletBook(universe = UNIVERSE, basis = 'raw') {
+  const px = sym => { const z = bySym(sym, universe); return basis === 'scaled' ? rawOf(z) / (z.m ?? 1) : rawOf(z); }; const nv = px('NVDAx'), sp = px('SPYx'), ts = px('TSLAx');
+  return {
+    holdings: [
+      { mint: MINTS.NVDAx, symbol: 'NVDAx', name: 'NVIDIA xStock', decimals: 8, type: 'spl', balance: 10, price: nv, change: 1.2, reserve: 1_450_000, cg: null },
+      { mint: MINTS.SPYx, symbol: 'SPYx', name: 'SP500 xStock', decimals: 8, type: 'spl', balance: 2.5, price: sp, change: 0.3, reserve: 2_000_000, cg: null },
+      { mint: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, type: 'spl', balance: 5000, price: 1.0001, change: 0, reserve: 900_000_000, cg: 'usd-coin' },
+      { mint: WSOL, symbol: 'SOL', name: 'Solana', decimals: 9, type: 'native', balance: 3, price: SOL_PRICE, change: -1.4, reserve: null, cg: 'solana' }],
+    pnl: { tokens: [
+      { mint: MINTS.NVDAx, symbol: 'NVDAx', name: 'NVIDIA xStock', decimals: 8, realized: 17.6, unrealized: 10 * (nv - 150.2), avgBuy: 150.2, avgSell: 159, buys: 3, sells: 1, bought: 12, sold: 2, boughtUsd: 1802.4, soldUsd: 318 },
+      { mint: MINTS.SPYx, symbol: 'SPYx', name: 'SP500 xStock', decimals: 8, realized: 0, unrealized: 2.5 * (sp - 690.1), avgBuy: 690.1, avgSell: 0, buys: 1, sells: 0, bought: 2.5, sold: 0, boughtUsd: 1725.25, soldUsd: 0 },
+      { mint: MINTS.TSLAx, symbol: 'TSLAx', name: 'Tesla xStock', decimals: 8, realized: -45, unrealized: null, avgBuy: 410, avgSell: 395, buys: 1, sells: 1, bought: 3, sold: 3, boughtUsd: 1230, soldUsd: 1185 },
+      { mint: DOGT, symbol: 'DOGT', name: 'Dog Thing', decimals: 6, realized: 1200, unrealized: 0, avgBuy: 0.004, avgSell: 0.012, buys: 4, sells: 4, bought: 150_000, sold: 150_000, boughtUsd: 600, soldUsd: 1800 }] },
+    trades: [
+      { ago: 90, kind: 'buy', gave: [USDC, 4 * nv * 1.003 / 1.0001, 1.0001], got: [MINTS.NVDAx, 4, nv * 1.003], usd: 4 * nv * 1.003, dex: 'raydium-clmm', tx: 'FxBuyNvda'.padEnd(64, 'w') },
+      { ago: 500, kind: 'buy', gave: [USDC, 900, 1.0001], got: [MINTS.NVDAx, 1, 900], usd: 900, dex: 'orca', anomalous: true, tx: 'FxOddNvda'.padEnd(64, 'w') },
+      { ago: 3600, kind: 'buy', gave: [WSOL, 1, SOL_PRICE], got: [DOGT, 22_050, 0.01], usd: SOL_PRICE, dex: 'pumpswap', tx: 'FxBuyDogt'.padEnd(64, 'w') },
+      { ago: 93_600, kind: 'sell', gave: [MINTS.TSLAx, 3, ts * 0.996], got: [USDC, 3 * ts * 0.996 / 1.0001, 1.0001], usd: 3 * ts * 0.996, dex: 'raydium-clmm', tx: 'FxSellTsla'.padEnd(64, 'w') },
+      { ago: 3 * 86_400, kind: 'buy', gave: [USDC, 2.5 * sp * 1.001 / 1.0001, 1.0001], got: [MINTS.SPYx, 2.5, sp * 1.001], usd: 2.5 * sp * 1.001, dex: 'raydium-clmm', tx: 'FxBuySpy'.padEnd(64, 'w') },
+      { ago: 8 * 86_400, kind: 'buy', gave: [USDC, 6 * 150, 1.0001], got: [MINTS.NVDAx, 6, 150], usd: 900, dex: 'orca', tx: 'FxOldNvda'.padEnd(64, 'w') }],
+    transfers: [
+      { ago: 7200, dir: 'in', mint: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, amount: 2500, other: 'FriendFixtureWa11et1111111111111111111111111' },
+      { ago: 2 * 86_400, dir: 'out', mint: MINTS.NVDAx, symbol: 'NVDAx', name: 'NVIDIA xStock', decimals: 8, amount: 2, other: 'FriendFixtureWa11et1111111111111111111111111' }],
+  };
+}
+/**
+ * TRADER's wallet: the book above, and the newest trade of every pool's token as its own swap (the transaction the pool's trades
+ * carry, its amounts and its second), so a swap seen from the token's side can be looked for from the wallet's side.
+ */
+export function traderBook(universe = UNIVERSE, basis = 'raw') {
+  const book = walletBook(universe, basis); const made = universe.filter(x => MINTS[x.sym] && x.pools?.length).map(x => { const raw = rawOf(x); const px = basis === 'scaled' ? raw / (x.m ?? 1) : raw;
+    return { ago: 20, kind: 'buy', gave: [USDC, 500, 1.0001], got: [MINTS[x.sym], 500 / px, px], usd: 500, dex: 'raydium-clmm', pool: poolAddr(x, 0), tx: `Sig${x.sym}0`.padEnd(64, 'x') }; });
+  return { ...book, trades: [...made, ...book.trades] };
 }
 /** A fetch() over the fake upstream, in the shape the desk's clients call it. */
 export function fakeFetch(opts = {}) { const answer = upstream(opts); return async (url, init) => { const r = answer(String(url), init || {}); const text = typeof r.body === 'string' ? r.body : JSON.stringify(r.body); return { ok: r.status >= 200 && r.status < 300, status: r.status, statusText: String(r.status), headers: { get: k => (r.headers || {})[String(k).toLowerCase()] ?? null }, text: async () => text, json: async () => JSON.parse(text) }; }; }

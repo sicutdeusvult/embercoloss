@@ -9,7 +9,7 @@ import path from 'node:path';
 import * as CG from '../solana/coingecko.mjs';
 import * as P from '../solana/parity.mjs';
 import * as C from '../solana/parity-core.mjs';
-import { fakeFetch, upstream, mintAccount, KEY, MINTS, NOW, UNIVERSE, OTHER_STOCKS, rawOf, USDC, WSOL } from './helpers/parity-fixtures.mjs';
+import { fakeFetch, upstream, mintAccount, KEY, MINTS, NOW, UNIVERSE, OTHER_STOCKS, rawOf, USDC, WSOL, EMPTY_WALLET } from './helpers/parity-fixtures.mjs';
 
 const near = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} expected ${b}, got ${a}`);
 const WALLET = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'; let clock = NOW * 1000; let tmp = '';
@@ -253,6 +253,55 @@ test('a wallet\'s tokenized stocks: tokens, the shares they stand for, the marke
   world(); const w = await P.walletView(WALLET); assert.deepEqual(w.rows.map(r => r.symbol), ['SPYx', 'NVDAx'], 'only what is on the desk, the largest first');
   const n = w.rows[1]; assert.equal(n.tokens, 10); near(n.shares, 10.01701196801074, 1e-9); near(n.marketUsd, 1562.9147859, 1e-6); near(n.parUsd, 10.01701196801074 * 156.194, 1e-6); near(n.gapUsd / n.parUsd * 1e4, -10.7528, 0.001, 'the gap is the premium');
   const s = w.rows[0]; near(s.shares, 2.5 * 1.0105, 1e-9); near(s.gapUsd / s.parUsd * 1e4, -40, 0.001); near(w.totals.gapUsd, n.gapUsd + s.gapUsd, 1e-9); await assert.rejects(P.walletView('nope'), /wallet address/);
+  // how much of the wallet they are, by Coingecko's own total of it (the dollars and the SOL count there too), and each one's part of the stocks
+  near(w.wallet.totalUsd, 5000.5 + 661.5 + n.marketUsd + s.marketUsd, 1e-6); assert.equal(w.wallet.holdings, 4); near(w.wallet.stocksPct, (n.marketUsd + s.marketUsd) / w.wallet.totalUsd * 100, 0.006); near(n.sharePct + s.sharePct, 100, 0.011); assert.deepEqual([n.change24hPct, s.change24hPct, n.underlyingName, n.issuer], [1.2, 0.3, 'Nvidia Corp', 'xStocks']);
+});
+
+test('a wallet: what it made on each token is Coingecko\'s count, and a token it sold out of is listed with what it took', async () => {
+  world(); const w = await P.walletView(WALLET); const n = w.rows.find(r => r.symbol === 'NVDAx'), s = w.rows.find(r => r.symbol === 'SPYx');
+  assert.deepEqual([n.pnl.avgBuyUsd, n.pnl.avgSellUsd, n.pnl.buys, n.pnl.sells, n.pnl.boughtUsd, n.pnl.soldUsd, n.pnl.realizedUsd], [150.2, 159, 3, 1, 1802.4, 318, 17.6]); near(n.pnl.unrealizedUsd, 10 * (rawOf(UNIVERSE[0]) - 150.2), 1e-9); assert.ok(s.pnl.unrealizedUsd < 0 && s.pnl.realizedUsd === 0);
+  assert.deepEqual(w.closed.map(c => [c.symbol, c.underlying, c.realizedUsd, c.unrealizedUsd, c.boughtUsd, c.soldUsd]), [['TSLAx', 'TSLA', -45, null, 1230, 1185]], 'a token of the desk it no longer holds; the memecoin it also traded is nobody\'s business here');
+  near(w.totals.realizedUsd, 17.6 - 45, 1e-9); near(w.totals.unrealizedUsd, n.pnl.unrealizedUsd + s.pnl.unrealizedUsd, 1e-9); assert.deepEqual([w.pnl.read, w.pnl.tokens, w.pnl.realizedUsd], [true, 4, 1172.6], 'the wallet\'s own totals are Coingecko\'s, over everything it traded'); assert.deepEqual(w.gaps, []);
+  // the PnL refused (a plan that does not carry it): the holdings stand, the figures are absent and a line says why. Never a zero
+  world({ fail: p => (p.endsWith('/pnl') ? { status: 403, body: { status: { error_code: 10005, error_message: 'This request is limited to paid plans' } } } : null) }); const no = await P.walletView(WALLET);
+  assert.deepEqual(no.rows.map(r => r.pnl), [null, null]); assert.deepEqual([no.closed, no.pnl, no.totals.realizedUsd, no.totals.unrealizedUsd], [[], { read: false }, null, null]); assert.equal(no.gaps.length, 1); assert.match(no.gaps[0], /refuses the wallet's PnL on this server's key .*what it holds is shown, what it made is not/); assert.equal(no.rows.length, 2); assert.equal(no.trades.read, true);
+  // the balances are what the view stands on: without them there is no view
+  world({ fail: p => (p.endsWith('/balances') ? { status: 403, body: { status: { error_code: 10005, error_message: 'paid plans' } } } : null) }); await assert.rejects(P.walletView(WALLET), e => e.status === 403);
+  // a wallet with none of the desk's tokens, and one with nothing at all
+  world(); const e = await P.walletView(EMPTY_WALLET); assert.deepEqual([e.rows, e.closed, e.trades.rows, e.totals.marketUsd, e.wallet.holdings, e.wallet.stocksPct], [[], [], [], 0, 0, null]);
+});
+
+test('a wallet: its swaps of the week in tokens of the desk, each against the desk\'s own record of that minute', async () => {
+  const { calls } = world(); await P.board(); clock += 60_000; await P.board({ force: true }); // the record: a sample at NOW and one a minute later
+  const w = await P.walletView(WALLET); const T = w.trades; assert.deepEqual(T.rows.map(t => [t.side, t.symbol, NOW + 60 - t.at]), [['buy', 'NVDAx', 90], ['sell', 'TSLAx', 93_600], ['buy', 'SPYx', 259_200]], 'the newest first; the memecoin, the flagged trade and the one of eight days ago are not in it');
+  assert.deepEqual([T.read, T.days, T.swaps, T.more, T.toleranceS], [true, 7, 4, 0, 150]); assert.equal(T.recordFrom, NOW); assert.equal(T.oldestAt, NOW + 60 - 259_200);
+  // the buy of a minute and a half ago was made 30 bps above the pool's price, and the pool stood 10.75 bps under the share: about 19 over
+  const b = T.rows[0]; near(b.shareUsd, 156.02604757788444 * 1.003, 1e-9); near(b.gapBps, ((1 - 10.7528 / 1e4) * 1.003 - 1) * 1e4, 0.02); assert.equal(b.referenceUsd, 156.194); assert.equal(b.tokens, 4); near(b.usd, 4 * rawOf(UNIVERSE[0]) * 1.003, 0.006); assert.equal(b.session, 'regular'); assert.equal(b.dex, 'raydium-clmm'); assert.equal(b.tx.length, 64);
+  // a day ago and three days ago the desk kept no record: the trade shows its price and no gap
+  assert.deepEqual(T.rows.slice(1).map(t => [t.gapBps, t.referenceUsd]), [[null, null], [null, null]]); near(T.rows[1].shareUsd, 401.4 * 0.996, 1e-9); near(T.rows[2].shareUsd, 680 * (1 - 0.004) * 1.001, 1e-6, 'a share as the token, whatever the multiplier');
+  assert.deepEqual([T.bought.n, T.bought.covered, T.sold.n, T.sold.covered, T.sold.gapBps], [2, 1, 1, 0, null]); near(T.bought.gapBps, b.gapBps, 1e-9); near(T.bought.coveredUsd, b.usd, 0.006); near(T.bought.usd, b.usd + T.rows[2].usd, 0.006);
+  // a reading is three requests, kept half a minute, and one wallet of the minute
+  const asked = () => calls.filter(c => c.path.includes('/wallets/')).map(c => c.path.split('/').pop()).sort().join(); assert.equal(asked(), 'balances,pnl,trades'); await P.walletView(WALLET); assert.equal(asked(), 'balances,pnl,trades', 'the same wallet again: nothing is asked');
+  clock += 31_000; await P.walletView(WALLET); assert.equal(calls.filter(c => c.path.endsWith('/balances')).length, 2, 'and again after PARITY_WALLET_SEC'); assert.deepEqual((await P.status({ withKey: false })).wallets, { available: true, keptSec: 30, perMin: 30, perDay: 1000, readToday: 2, days: 7 }, 'two fresh readings: the one in between was the same wallet inside half a minute');
+  // the trades unread: the holdings and the PnL stand, the list is empty and a line says so
+  world({ fail: p => (p.endsWith('/trades') && p.includes('/wallets/') ? { status: 500, body: { error: 'boom' } } : null) }); const no = await P.walletView(WALLET); assert.deepEqual([no.trades.read, no.trades.rows, no.trades.swaps, no.rows.length, no.pnl.read], [false, [], null, 2, true]); assert.match(no.gaps[0], /trades could not be read just now/);
+});
+
+test('a wallet: the sample nearest a trade, the price a trade paid per share, and the guard on how many wallets are read', async () => {
+  world(); await P.board(); clock += 60_000; await P.board({ force: true }); clock += 60_000; await P.board({ force: true });
+  assert.equal(P.sampleNear(MINTS.NVDAx, NOW + 20)[0], NOW); assert.equal(P.sampleNear(MINTS.NVDAx, NOW + 45)[0], NOW + 60); assert.equal(P.sampleNear(MINTS.NVDAx, NOW + 200)[0], NOW + 120); assert.equal(P.sampleNear(MINTS.NVDAx, NOW - 150)[0], NOW); assert.equal(P.sampleNear(MINTS.NVDAx, NOW - 151), null, 'two and a half minutes is as far as a sample speaks for a trade');
+  assert.equal(P.sampleNear(MINTS.NVDAx, NOW + 271), null); assert.equal(P.sampleNear('NoSuchMint', NOW), null); assert.equal(P.sampleNear(MINTS.NVDAx, NaN), null);
+  const b = await P.board(); const sp = b.rows.find(r => r.symbol === 'SPLTx'); // one token is ten shares: a trade at 1,503 dollars a token is 150.30 a share, 20 bps over a share of 150
+  const d = P.tradeAgainstDesk(sp, { at: NOW + 60, tokens: 2, priceUsd: 1503, usd: 3006 }); near(d.shareUsd, 150.3, 1e-9); near(d.gapBps, 20, 0.006); assert.equal(d.referenceUsd, 150); assert.equal(d.sampleAt, NOW + 60);
+  assert.deepEqual(P.tradeAgainstDesk(sp, { at: NOW + 60, tokens: 2, priceUsd: 150.3, usd: 300.6 }).gapBps, null, 'a price a tenth of the share is a print (or a token counted as a share), not a gap of -90%'); near(P.tradeAgainstDesk(sp, { at: NOW + 60, tokens: 2, priceUsd: null, usd: 3006 }).shareUsd, 150.3, 1e-9, 'without a price, the dollars over the tokens');
+  near(P.tradeAgainstDesk(sp, { at: NOW + 60, tokens: 2, priceUsd: 150.3, usd: 3006 }, 'scaled').gapBps, 20, 0.006, 'where Coingecko prices the token per share already, the price is the share\'s as it stands');
+  assert.deepEqual(P.paidOver([{ side: 'buy', usd: 100, gapBps: 10 }, { side: 'buy', usd: 300, gapBps: 30 }, { side: 'buy', usd: 50, gapBps: null }, { side: 'sell', usd: 70, gapBps: -5 }], 'buy'), { n: 3, usd: 450, covered: 2, coveredUsd: 400, gapBps: 25 });
+  // the server reads so many wallets fresh in a minute and says so past that; a wallet it already read is still answered
+  world({ env: { COINGECKO_WALLET_READS: '2' } }); const A = 'So11111111111111111111111111111111111111112', B = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'; await P.walletView(WALLET); await P.walletView(A);
+  await assert.rejects(P.walletView(B), e => e.code === 'WALLET_BUSY' && e.status === 429); assert.equal((await P.walletView(WALLET)).live, true); clock += 61_000; assert.equal((await P.walletView(B)).live, true);
+  // what is base58 and no address (an Ethereum address with no 0 in it, a string a byte too long) is refused before it counts as a wallet read
+  world({ env: { COINGECKO_WALLET_READS: '1' } }); for (const no of [`x${'a'.repeat(40)}`, 'z'.repeat(44), 'JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFH']) await assert.rejects(P.walletView(no), e => e.code === 'INPUT' && e.statusCode === 400, no);
+  assert.equal(CG.walletGate({ peek: true }).used, 0, 'none of them took the one wallet a minute this server reads'); assert.equal((await P.walletView(WALLET)).live, true);
 });
 
 test('when a source is down the desk says so and never invents: stale is labelled, nothing is nothing', async () => {
@@ -274,7 +323,7 @@ test('when a source is down the desk says so and never invents: stale is labelle
 
 test('the history is what the desk itself saw, and the status never carries the key', async () => {
   world(); await P.board(); clock += 30_000; await P.board({ force: true }); clock += 30_000; await P.board({ force: true }); clock += 60_000; await P.board({ force: true });
-  const h = P.historyOf(MINTS.NVDAx); assert.equal(h.length, 3, 'one sample a minute at most'); assert.deepEqual(h[0], [NOW, -10.75, 156.026, 156.194]); assert.equal(h[2][0], NOW + 120);
+  const h = P.historyOf(MINTS.NVDAx); assert.equal(h.length, 3, 'one sample a minute at most'); assert.deepEqual(h[0], [NOW, -10.75, 156.026, 156.194, 1.001701196801074], 'the gap, a share as the token, the share, and the shares one token stood for'); assert.equal(h[2][0], NOW + 120);
   const st = await P.status(); assert.equal(st.configured, true); assert.equal(st.plan, 'pro'); assert.equal(st.host, 'pro-api.coingecko.com'); assert.equal(st.key.plan, 'Analyst'); assert.equal(st.key.remainingThisMonth, 498_766); assert.equal(st.board.tokens, 6); assert.equal(st.basis.basis, 'raw'); assert.equal(st.sampler.tokensWithHistory, 6); assert.ok(st.usage.calls > 0);
   assert.ok(!JSON.stringify(st).includes(KEY)); assert.ok(!JSON.stringify(await P.assetDetail('NVDAx')).includes(KEY));
   // the configuration is read strictly
@@ -297,9 +346,9 @@ test('the movers: the megafilter orders the tokenized stocks on Solana by their 
   const common = { vs_currency: 'usd', asset_platform_id: 'solana', category: 'tokenized-stock', volume_usd_min: '10000', price_change_percentage_duration: '24h', price_change_percentage: '1h,24h,7d,30d' };
   assert.deepEqual(megaCalls(calls), [{ ...common, price_change_percentage_min: '0.01', order: 'price_change_percentage_24h_desc' }, { ...common, price_change_percentage_max: '-0.01', order: 'price_change_percentage_24h_asc' }]);
   assert.deepEqual([v.live, v.available, v.window, v.category, v.categories, v.minVolumeUsd, v.windows, v.volumes, v.source, v.stale, v.at, v.boardAt, v.session.id], [true, true, '24h', 'tokenized-stock', ['tokenized-stock'], 10_000, ['1h', '24h', '7d', '30d'], [0, 10_000, 100_000, 1_000_000], 'Coingecko megafilter (coins)', false, NOW, NOW, 'regular']);
-  assert.deepEqual([v.up.total, v.down.total, v.up.more, v.down.more], [3, 3, false, false]); assert.deepEqual(v.up.rows.map(r => [r.symbol, r.movePct]), [['ANT', 7.5], ['NVDAx', 2.4], ['SPYx', 0.4]], 'the biggest rise first'); assert.deepEqual(v.down.rows.map(r => [r.symbol, r.movePct]), [['TSLAx', -3.8], ['TSLAON', -3.5], ['SPLTx', -1.1]], 'the biggest fall first');
+  assert.deepEqual([v.up.total, v.down.total, v.up.more, v.down.more, v.up.read, v.down.read, v.up.onDesk, v.down.onDesk, v.perSide], [3, 3, false, false, 3, 3, 3, 2, 20]); assert.deepEqual(v.down.rows.map(r => r.rank), [1, 2, 3]); assert.deepEqual(v.up.rows.map(r => [r.symbol, r.movePct]), [['ANT', 7.5], ['NVDAx', 2.4], ['SPYx', 0.4]], 'the biggest rise first'); assert.deepEqual(v.down.rows.map(r => [r.symbol, r.movePct]), [['TSLAx', -3.8], ['TSLAON', -3.5], ['SPLTx', -1.1]], 'the biggest fall first');
   // a mover the desk carries: Coingecko's move, market cap and volume on every venue, and the desk's own gap, level, depth and Solana volume beside them
-  const n = v.up.rows[1]; assert.deepEqual(n, { id: 'nvda-xstock', symbol: 'NVDAx', name: 'NVIDIA xStock', image: 'https://static.example/NVDAx.webp', mint: MINTS.NVDAx, movePct: 2.4, changePct: { '1h': 0.3, '24h': 2.4, '7d': 5.1, '30d': 11.5 }, priceUsd: 156.29147859090816, marketCapUsd: 210_000_000, volume24hUsd: 41_000_000,
+  const n = v.up.rows[1]; assert.deepEqual(n, { id: 'nvda-xstock', rank: 2, symbol: 'NVDAx', name: 'NVIDIA xStock', image: 'https://static.example/NVDAx.webp', mint: MINTS.NVDAx, movePct: 2.4, changePct: { '1h': 0.3, '24h': 2.4, '7d': 5.1, '30d': 11.5 }, priceUsd: 156.29147859090816, marketCapUsd: 210_000_000, volume24hUsd: 41_000_000,
     desk: { symbol: 'NVDAx', underlying: 'NVDA', underlyingName: 'Nvidia Corp', issuer: 'xStocks', premiumBps: -10.75, level: 'ok', flag: 'multiplier-pending', buy50Usd: 8300, poolsVolume24hUsd: 18_128_783, shareUsd: 156.02604757788444, referenceUsd: 156.194, then: null, gapChangeBps: null, shareMovePct: null } });
   assert.deepEqual(v.up.rows[0].changePct, { '1h': 1.1, '24h': 7.5, '7d': 14 }, 'a window Coingecko has no figure for is absent, never zero'); assert.deepEqual([v.up.rows[0].desk.level, v.up.rows[0].desk.flag, v.up.rows[0].desk.premiumBps], ['caution', 'thin', -8]);
   // tokens/multi names no coin for SPYx, so it is tied to the desk through Coingecko's list of coins: one request
@@ -328,7 +377,7 @@ test('the movers beside the desk\'s own record: what the share did over the wind
   // the record holds two moments a day apart: it says nothing about the last hour, and nothing about a week
   for (const w of ['1h', '7d', '30d']) { const x = await P.movers({ window: w, minVolumeUsd: 0 }); for (const r of [...x.up.rows, ...x.down.rows]) if (r.desk) assert.deepEqual([r.desk.then, r.desk.gapChangeBps, r.desk.shareMovePct], [null, null, null], `${w} ${r.symbol}`); }
   // the sample nearest to one window ago, and only within a tenth of the window
-  assert.deepEqual(P.standingThen(MINTS.TSLAx, 86_400, NOW + 86_400), { at: NOW, premiumBps: 35, shareUsd: 401.4, referenceUsd: 400 }); assert.equal(P.standingThen(MINTS.TSLAx, 86_400, NOW + 86_400 + 9000), null, 'two and a half hours off a day is too far'); assert.ok(P.standingThen(MINTS.TSLAx, 86_400, NOW + 86_400 + 8000));
+  assert.deepEqual(P.standingThen(MINTS.TSLAx, 86_400, NOW + 86_400), { at: NOW, premiumBps: 35, shareUsd: 401.4, referenceUsd: 400, multiplier: 1 }); assert.equal(P.standingThen(MINTS.TSLAx, 86_400, NOW + 86_400 + 9000), null, 'two and a half hours off a day is too far'); assert.ok(P.standingThen(MINTS.TSLAx, 86_400, NOW + 86_400 + 8000));
   assert.equal(P.standingThen(MINTS.TSLAx, 3600, NOW + 86_400), null); assert.equal(P.standingThen('NoSuchMint', 86_400, NOW + 86_400), null); assert.equal(P.standingThen(MINTS.TSLAx, 0, NOW), null);
 });
 
@@ -352,4 +401,39 @@ test('the movers say what they cannot do: a Demo key, a key or a category Coinge
   assert.equal(megaCalls(w.calls).length, 2, 'what is not a window, a category or an amount is refused before a request is spent');
   world({ env: { COINGECKO_API_KEY: '' } }); await assert.rejects(() => P.movers(), e => e instanceof CG.CgError && e.code === 'NO_KEY');
   assert.equal(P.parityConfig({}).moversMs, 120_000); assert.equal(P.parityConfig({ PARITY_MOVERS_SEC: '5' }).moversMs, 30_000); assert.deepEqual(P.parityConfig({}).moversCategories, ['tokenized-stock']);
+});
+
+test('the movers and a split: the share\'s move is what the shares one token stands for did, and a figure that does not fit the row is withheld', async () => {
+  // SPLTx is 10 shares a token at $150 a share. A day on the company has split one for two: the share reads $74.25 (down 1% in truth), the token stands for 20 shares,
+  // and the token itself is down 1.1% as Coingecko says. Read off the reference alone the share "fell 50.5%"
+  const uni = UNIVERSE.map(u => ({ ...u })); world({ universe: uni }); await P.board(); clock += 86_400_000; const x = uni.find(u => u.sym === 'SPLTx'); x.stock = 74.25; x.m = 20; x.premiumBps = 2;
+  const accounts = P._deps.accounts; P._deps.accounts = async mints => mints.map(m => { const u = uni.find(z => MINTS[z.sym] === m); return u ? mintAccount(u) : null; }); // the chain now says 20
+  const v = await P.movers({ window: '24h' }); P._deps.accounts = accounts; const row = v.down.rows.find(r => r.symbol === 'SPLTx'); assert.equal(row.movePct, -1.1);
+  assert.deepEqual([row.desk.premiumBps, row.desk.then.premiumBps, row.desk.gapChangeBps, row.desk.referenceUsd, row.desk.then.referenceUsd], [2, 12, -10, 74.25, 150]); assert.equal(row.desk.shareMovePct, -1, 'twenty shares at $74.25 against ten at $150: down 1%, not down 50.5%');
+  // the same day, read from a sample that kept no multiplier (one taken before the desk kept them): the reference alone says -50.5%, which the token's move and the gap's change cannot add up to, so nothing is said
+  const pts = P.historyOf(MINTS.SPLTx); pts[0].length = 4; const again = await P.movers({ window: '24h' }); const old = again.down.rows.find(r => r.symbol === 'SPLTx'); assert.deepEqual([old.desk.shareMovePct, old.desk.then.premiumBps, old.desk.gapChangeBps], [null, 12, -10], 'withheld, and the gap it started from still stands');
+  // the rule by itself: a share's move is kept when the token's move and the gap's change add up to it, within three points and a fifth of the token's move
+  const r = (ref, bps, m = 1) => ({ reference: { usd: ref }, premiumBps: bps, multiplier: { value: m } }); const t = (ref, bps, m = 1) => ({ referenceUsd: ref, premiumBps: bps, multiplier: m });
+  assert.equal(P.shareMove(r(383.2, 76.9), t(400, 35), -3.8), -4.2); assert.equal(P.shareMove(r(102, 0), t(100, 0), 2), 2); assert.equal(P.shareMove(r(8.5645, 75.31), t(1, -67.97, null), -11.63711), null, 'a reference that reads eight and a half times itself beside a token that fell 12%');
+  assert.equal(P.shareMove(r(0.85645, 75.31, 1), t(1, -67.97, 10), -11.63711), null, 'and with a multiplier that says the opposite of what happened'); assert.equal(P.shareMove(r(8.5645, 75.31, 0.1), t(1, -67.97, 1), -11.63711), -14.35, 'one for ten, known from the mint: the shares a token stands for fell 14.4%');
+  assert.equal(P.shareMove(r(104, 0), t(100, 0), -1), null, 'four points up beside a token that fell one, at an unchanged gap: a bad print, not a move'); assert.equal(P.shareMove(r(70, 300), t(100, 0), -30), -30, 'a large move keeps its own room');
+  for (const [row, then, move] of [[r(100, 0), null, 1], [r(100, 0), t(0, 0), 1], [{ reference: null, premiumBps: null, multiplier: { value: 1 } }, t(100, 0), 1], [r(100, null), t(100, 0), 1], [r(100, 0), t(100, 0), null]]) assert.equal(P.shareMove(row, then, move), null);
+});
+
+test('the movers are read on until the desk has something to say: three pages a side at most, the desk\'s tokens counted, a page that fails said', async () => {
+  // Coingecko lists far more tokenized stocks than the desk carries: here 45 that rose more than anything on the desk, none of them in the directory
+  const extra = n => Array.from({ length: n }, (_, i) => ({ sym: `XTR${String(i + 1).padStart(2, '0')}on`, name: `Extra ${i + 1} (another issuer)`, issuer: 'ondo', under: `XTR${String(i + 1).padStart(2, '0')}`, underName: `Extra ${i + 1}`, decimals: 8, stock: 10, premiumBps: 0, m: 1, vol: 0, pools: [], coin: { mc: 1_000_000, vol: 200_000, ch: { '1h': 0.1, '24h': 50 - i * 0.5, '7d': 1, '14d': 1, '30d': 1 } } }));
+  let w = world({ universe: [...UNIVERSE, ...extra(45)], listed: UNIVERSE }); let v = await P.movers();
+  assert.deepEqual([v.up.total, v.up.read, v.up.onDesk, v.up.more, v.down.read, v.down.onDesk], [48, 48, 3, false, 3, 2], 'all three pages of the risers were read, and the fallers needed one');
+  assert.deepEqual(megaCalls(w.calls).map(c => [/_desc$/.test(c.order) ? 'up' : 'down', c.page || '1']).sort(), [['down', '1'], ['up', '1'], ['up', '2'], ['up', '3']]);
+  assert.deepEqual(v.up.rows.filter(r => r.desk).map(r => [r.symbol, r.rank]), [['ANT', 46], ['NVDAx', 47], ['SPYx', 48]], 'each keeps its place in Coingecko\'s order'); assert.deepEqual([v.up.rows[0].symbol, v.up.rows[0].rank, v.up.rows[0].desk, v.up.rows[0].mint], ['XTR01ON', 1, null, '']);
+  assert.deepEqual(v.counts, { onDesk: 5, offDesk: 46, desk: 6 }); assert.deepEqual(v.gaps, []);
+  // a side that already holds twenty of the desk's tokens is not read on, and no side is read past three pages
+  w = world({ universe: [...UNIVERSE, ...extra(70)], listed: UNIVERSE }); v = await P.movers(); assert.deepEqual([v.up.total, v.up.read, v.up.onDesk, v.up.more], [73, 60, 0, true]); assert.equal(megaCalls(w.calls).filter(c => /_desc$/.test(c.order)).length, 3);
+  const many = extra(30).map(u => ({ ...u, sym: u.sym.replace('on', 'x'), vol: 50_000, pools: [['orca', 50_000, 50_000, 0, 60, 0.3]] })); const listedToo = [...UNIVERSE, ...many]; many.forEach((u, i) => { MINTS[u.sym] = `Many${'ABCDEFGHJKLMNPQRSTUVWXYZabcdefgh'[i]}`.padEnd(44, '1'); }); try { /* made-up mints, in the alphabet a mint is written in */
+    w = world({ universe: listedToo }); v = await P.movers(); assert.deepEqual([v.up.total, v.up.read, v.up.onDesk], [33, 20, 20], 'twenty of the desk\'s own on the first page: nothing more is asked'); assert.equal(megaCalls(w.calls).filter(c => /_desc$/.test(c.order)).length, 1);
+  } finally { for (const u of many) delete MINTS[u.sym]; }
+  // the second page cannot be read: the side ends where it stands, and the answer says so
+  w = world({ universe: [...UNIVERSE, ...extra(45)], listed: UNIVERSE, fail: (p, u) => (p === '/coins/megafilter' && u.searchParams.get('page') === '2' ? { status: 500, body: { error: 'boom' } } : null) }); v = await P.movers();
+  assert.deepEqual([v.available, v.up.read, v.up.onDesk, v.up.more], [true, 20, 0, true]); assert.equal(v.gaps.length, 1); assert.match(v.gaps[0], /^Coingecko could not be asked for more than the first 20 tokens that rose \(.+\)\.$/); assert.ok(!v.gaps[0].includes(KEY));
 });

@@ -1,18 +1,14 @@
-/* ⚖️ Parity, the other three views: the Discount Window tried on the live board (nothing is bought), a wallet's tokenized stocks at
-   the market and at par, and how every number on the desk is made. Data: GET /api/solana/parity/window, /parity/wallet/<address>,
-   /parity/status. */
+/* ⚖️ Parity, two more views: the Discount Window tried on the live board (nothing is bought), and how every number on the desk is
+   made. Data: GET /api/solana/parity/window, /parity/status. (A wallet's tokenized stocks are ParityWallet.tsx.) */
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useWallet } from '@solana/wallet-adapter-react'
 import { api } from '../lib/api'
 import { t } from '../lib/i18n'
-import { short } from '../lib/format'
 import { useDebounced, useLocalState, usePoll } from '../lib/hooks'
-import { WalletButton } from '../solana/WalletButton'
-import { Avatar, Skel } from './ui'
-import { Attribution, Flags, Gauge, GapText, LevelTag } from './Parity'
+import { Skel } from './ui'
+import { Attribution, Flags, Gauge, GapText } from './Parity'
 import { config } from '../lib/config'
-import { bpsText, priceText, SESSION_LABEL, usdShort, type ParityBoard, type ParityOff, type ParityWallet, type SessionId, type WindowPlan, type WindowSim as WindowSimData } from '../lib/parity'
+import { bpsText, priceText, SESSION_LABEL, type ParityBoard, type ParityOff, type SessionId, type WindowPlan, type WindowSim as WindowSimData } from '../lib/parity'
 
 export const WINDOW_SESSIONS: Array<{ id: string; label: string }> = [{ id: 'regular', label: 'Regular session only' }, { id: 'extended', label: 'Also pre-market and after hours' }, { id: 'any', label: 'At any hour' }]
 export const WINDOW_CAPS = [-50, -25, 0, 25, 50, 100]
@@ -65,24 +61,6 @@ export function WindowSim({ b }: { b: ParityBoard }) {
   </div>
 }
 
-/** The connected wallet's tokenized stocks: what they are worth in the pools, and what the shares they stand for are worth. */
-export function MyStocks({ b }: { b: ParityBoard }) {
-  const wallet = useWallet(); const owner = wallet.publicKey?.toBase58() || ''
-  const r = usePoll<ParityWallet | ParityOff | null>(() => (owner ? api.parityWallet(owner) : Promise.resolve(null)), 30_000, [owner], Boolean(owner)); const d = r.data && r.data.live ? r.data : null
-  if (!owner) return <div className="pty-off"><h2>{t('Your tokenized stocks, at the market and at par')}</h2><p>{t('Connect a wallet and the desk lists every tokenized stock it holds: the tokens, the shares they stand for, what the pools would pay for them and what the shares are worth.')}</p><WalletButton className="btn btn-ink" label={t('Connect a wallet')} /></div>
-  if (r.loading && !d) return <Skel h={180} />
-  if (r.error || (r.data && !r.data.live)) return <div className="pty-off"><h2>{t('The wallet could not be read')}</h2><p>{r.error || (r.data && !r.data.live ? r.data.reason : '')}</p><p className="pty-fine">{t('Wallet balances come from Coingecko’s onchain wallet endpoint, which needs the Analyst plan or above.')}</p></div>
-  if (!d || !d.rows.length) return <div className="pty-off"><h2>{t('No tokenized stock in this wallet')}</h2><p>{t('{w} holds none of the tokens on the desk.', { w: short(owner) })}</p><Link className="btn btn-soft" to="/parity">{t('See the desk')}</Link></div>
-  return <div className="pty-mine">
-    <p className="pty-standing"><span>{t('In the pools these are worth {m}; the shares they stand for are worth {p}.', { m: priceText(d.totals.marketUsd), p: priceText(d.totals.parUsd) })}</span><span>{d.totals.gapUsd < 0 ? t('Selling now would give up {g} against the shares.', { g: priceText(Math.abs(d.totals.gapUsd)) }) : t('The pools pay {g} over the shares right now.', { g: priceText(d.totals.gapUsd) })}</span></p>
-    <div className="pty-table-wrap"><table className="pty-table mine"><thead><tr><th scope="col">{t('Token')}</th><th scope="col" className="num">{t('Tokens')}</th><th scope="col" className="num c-ref">{t('Shares they stand for')}</th><th scope="col" className="num">{t('In the pools')}</th><th scope="col" className="num c-depth">{t('At the share’s price')}</th><th scope="col" className="c-gap">{t('Gap to the share')}</th><th scope="col" className="num c-vol">{t('Sell within 0.5%')}</th></tr></thead>
-      <tbody>{d.rows.map(x => <tr key={x.mint}><th scope="row"><Link to={`/parity/${x.symbol}`} className="pty-tok"><Avatar name={x.symbol} image={x.icon} size={32} /><span><b>{x.symbol}</b><small>{x.underlying}</small></span></Link></th>
-        <td className="num">{x.tokens.toLocaleString('en-US', { maximumFractionDigits: 6 })}</td><td className="num c-ref">{x.shares.toLocaleString('en-US', { maximumFractionDigits: 6 })}</td><td className="num">{priceText(x.marketUsd)}</td><td className="num c-depth">{priceText(x.parUsd)}</td>
-        <td className="c-gap"><Gauge bps={x.premiumBps} /><GapText bps={x.premiumBps} /></td><td className="num c-vol">{usdShort(x.sell50Usd)}<LevelTag level={x.level} /></td></tr>)}</tbody></table></div>
-    <Attribution a={d.attribution} board={b} at={d.at} />
-  </div>
-}
-
 /** How the numbers are made, and what the desk is running on right now. */
 export function Method({ b }: { b: ParityBoard }) {
   const st = usePoll(() => api.parityStatus(), 60_000, [], true); const s = st.data; const k = s?.key
@@ -98,7 +76,8 @@ export function Method({ b }: { b: ParityBoard }) {
         <div><dt>{t('What a size costs')}</dt><dd>{t('A buyer takes the token out of the pools. With S dollars of the token in them, a buy of U dollars moves the average price by about U over S: exact for a constant-product pool, an estimate for a concentrated one, where liquidity near the price fills better and liquidity far from it fills worse. Jupiter’s quote is the fill, and the guarded buy checks its cap on that quote.')}</dd></div>
         <div><dt>{t('Every pool, not only the deepest')}</dt><dd>{t('Coingecko’s read of many tokens at once carries one pool per token, the most liquid. The desk reads each token’s list of pools in turn and then every listed pool by address, so the depth is the sum and the pools can be compared. Until a token’s list is read its row stands on the deepest pool and says so: a floor, never a guess.')}</dd></div>
         <div><dt>{t('Which pools count')}</dt><dd>{t('A pool counts when what stands against the token is SOL or a dollar stablecoin (USDC, USDT, PYUSD, USD1, USDG, USDS, JupUSD), it holds at least $1,000 and it has traded within a day. A pool against anything else is listed on the token’s page and counted nowhere, and a token whose price comes from such a pool is not buyable here.')}</dd></div>
-        <div><dt>{t('The movers')}</dt><dd>{t('Coingecko’s megafilter for coins orders every tokenized stock it lists on Solana by how far the token moved over a stretch, with its market cap and its volume on every venue. The desk lays its own reading over each: the gap now, and, from the samples it keeps, what the share did and where the gap started. A coin the desk does not carry is listed without a gap.')}</dd></div>
+        <div><dt>{t('The movers')}</dt><dd>{t('Coingecko’s megafilter for coins orders every tokenized stock it lists on Solana by how far the token moved over a stretch, with its market cap and its volume on every venue. The desk lays its own reading over each: the gap now, and, from the samples it keeps, what the share did and where the gap started. The view opens on the tokens the desk carries, each with its place in Coingecko’s order; a coin the desk does not carry is listed without a gap.')}</dd></div>
+        <div><dt>{t('A wallet')}</dt><dd>{t('Any address, read only: nothing is connected and nothing is signed. What it holds, what it made on each token and its swaps of the last seven days are three of Coingecko’s wallet endpoints, asked through this server. The desk adds the shares the tokens stand for, their value at the share’s price, and for a swap near enough to one of its own samples, what the trade paid against the share.')}</dd></div>
         <div><dt>{t('When the desk says no')}</dt><dd>{t('Without a fresh reference, a known multiplier, a recent trade, real depth and pools that agree, a token is not buyable here, and the page says which of those is missing.')}</dd></div>
       </dl>
     </div>

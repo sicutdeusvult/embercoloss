@@ -13,7 +13,9 @@
 //                                         (Coingecko's megafilter for coins), each with the desk's gap to the share beside its move.
 //                                         window: 1h | 24h | 7d | 14d | 30d; min_volume: 0 | 10000 | 100000 | 1000000 (US dollars traded
 //                                         in 24 hours on every venue)
-//   GET  /parity/wallet/<address>         the wallet's tokenized stocks, at the market and at par
+//   GET  /parity/wallet/<address>         any wallet's tokenized stocks, read only: at the market and at par, what it made on each (Coingecko's
+//                                         PnL), and its swaps of the last seven days with the gap to the share each one paid where the desk's
+//                                         record reaches
 //   GET  /parity/window?assets=&pot=&cap=&sessions=       the Discount Window, simulated on the live board (nothing is bought)
 //   GET  /parity/window/<pool|mint>?pot=  a Discount Window coin: its cap, its sessions, what every round decided and filled at, and what a round
 //                                         would decide this minute (`now`, simulated on the live board for a pot of `pot` dollars; $100 a stock by default)
@@ -46,7 +48,8 @@ export async function handleParity(req, res, p, url, ctx) {
       return true;
     }
     if (p === '/parity/movers' && get) { rate(req, 'parity-read', 120); const v = await P.movers({ window: q('window') || undefined, minVolumeUsd: url.searchParams.has('min_volume') ? q('min_volume') : undefined, category: q('category') }); json(res, 200, v, { 'cache-control': v.available ? 'public, max-age=20' : 'no-store' }); return true; }
-    if (p.startsWith('/parity/wallet/') && get) { rate(req, 'parity-read', 60); json(res, 200, await P.walletView(decodeURIComponent(p.slice('/parity/wallet/'.length))), { 'cache-control': 'no-store' }); return true; }
+    /* any address, read only. Its own budget: an address is something anybody may type, and a new one costs three requests to Coingecko (the server counts the wallets it reads fresh as well: CG.walletGate) */
+    if (p.startsWith('/parity/wallet/') && get) { rate(req, 'parity-wallet', 20); json(res, 200, await P.walletView(decodeURIComponent(p.slice('/parity/wallet/'.length)).trim()), { 'cache-control': 'no-store' }); return true; }
     if (p === '/parity/window' && get) {
       rate(req, 'parity-read', 120); let b = await P.board(); const names = q('assets').split(',').map(s => s.trim()).filter(Boolean).slice(0, 30); const pot = Number(q('pot')); if (!names.length) { json(res, 400, { error: 'assets: the stocks of the basket, comma separated (NVDAx,TSLAx,SPYx)' }); return true; } if (!(pot > 0) || pot > 10_000_000) { json(res, 400, { error: 'pot: what the round would spend, in US dollars' }); return true; }
       const cfg = W.normalizeWindow({ windowCapBps: q('cap') || undefined, windowSessions: q('sessions') || undefined }); if (cfg.errors.length) { json(res, 400, { error: cfg.errors.join('; ') }); return true; }
@@ -64,6 +67,8 @@ export async function handleParity(req, res, p, url, ctx) {
     }
     json(res, 404, { error: 'route not found' }); return true;
   } catch (e) {
+    /* the wallets of the minute, or of the day, are spent: this server's own bound, said in its own words with the seconds to wait (not "the desk could not be read") */
+    if (e instanceof CgError && e.code === 'WALLET_BUSY') { json(res, 429, { error: e.message, code: e.code, ...(e.retryAfterS ? { retryAfterS: e.retryAfterS } : {}) }, { 'cache-control': 'no-store', ...(e.retryAfterS ? { 'retry-after': String(e.retryAfterS) } : {}) }); return true; }
     if (e instanceof CgError && (e.code === 'NO_KEY' || e.status === 0 || e.status >= 500 || e.status === 429)) { json(res, 200, notLive(e), { 'cache-control': 'no-store' }); return true; }
     json(res, statusOf(e), { error: publicError(e), ...(e?.code ? { code: e.code } : {}) }, { 'cache-control': 'no-store' }); return true;
   }

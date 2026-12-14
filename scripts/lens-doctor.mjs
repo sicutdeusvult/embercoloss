@@ -4,10 +4,13 @@
 // expects, or an endpoint the key's plan does not open, shows up here as a FAIL with its name and not on a phone as a missing card.
 // It also checks the two things the code takes on trust from Coingecko's reference pages: that a trade's block number is its Solana
 // slot, and that the range endpoint reaches a token's first minute. It also walks the screener: Coingecko's megafilter for coins held
-// to Solana, with bounds whose effect can be checked in the answer. Nothing is bought, built or signed; about forty-five requests.
+// to Solana, with bounds whose effect can be checked in the answer. And it reads a wallet: the four wallet endpoints, on the wallet
+// behind one of the trades it has just read, so that swap must be in the wallet's own trades. Nothing is bought, built or signed;
+// about fifty requests.
 //
 //   npm run lens:doctor                          the checks, in words: on BONK, and on a Solana pool opened in the last two hours
 //   npm run lens:doctor -- --token <mint|link>   the per-token checks on another token
+//   npm run lens:doctor -- --wallet <address|link>   read this wallet in place of the one behind a trade
 //   npm run lens:doctor -- --push "ExponentPushToken[...]"   also send one test notification through Expo's push service
 //                                                (the phone shows its token in the app: Watch, then "This phone")
 //   npm run lens:doctor -- --json                the report as one JSON document
@@ -91,6 +94,34 @@ else {
 // ---- the whole reading, as the phone gets it
 const reading = async (what, q) => check(what, async () => { const v = await L.lens(q, {}); if (v.candidates) return { fail: 'a name several tokens share' }; const c = v.verdict.counts; const text = `${v.token.symbol}: "${v.verdict.headline}" · ${c.bad} red, ${c.warn} to weigh, ${c.good} clean · who got in first: ${v.first.status}${v.first.status === 'ok' ? ` (${v.first.rings.block.wallets} wallet(s) in the first ${v.first.unit})` : ''} · sources: ${v.sources.map(s => s.name).join(', ')}`; return v.gaps.length ? { warn: `${text}. Not read: ${v.gaps.join(' | ')}` } : text; });
 if (mint) await reading('lens', mint); if (young) await reading('lens new', young.mint);
+
+// ---- 👛 a wallet: Coingecko's four wallet endpoints (what it holds, what it made, its swaps, its transfers) through the code the app's
+// wallet reading runs. With no --wallet, the wallet behind the oldest of the trades read above: that swap is in the token's own trades,
+// so it must be in the wallet's, on the same side, and that is checked. A paid plan's endpoints (Analyst and above).
+const LW = await import('../solana/lens-wallet.mjs');
+if (cfg.plan === 'demo') note('SKIP', 'wallet', 'a Demo key: the wallet endpoints are for paid plans (Analyst and above), so the wallet reading answers 403 with that reason. Nothing else in the app reads them.');
+else await check('wallet', async () => {
+  const given = opt('--wallet'); let who = '', seen = null;
+  if (given) { const s = LW.parseWallet(given); if (s.kind !== 'wallet') return { fail: `--wallet: ${s.reason}` }; who = s.address; }
+  else { seen = [...(latest?.data || [])].filter(t => L.isAddress(t.wallet) && t.tx && (t.side === 'buy' || t.side === 'sell')).sort((x, y) => (x.at ?? 0) - (y.at ?? 0) || (x.block ?? 0) - (y.block ?? 0) || (x.seq ?? 0) - (y.seq ?? 0))[0] || null; who = seen?.wallet || ''; }
+  if (!who) return { skip: 'no wallet to read: no trade above names one. Pass --wallet <address or link>.' };
+  let v; try { v = await LW.lensWallet(who, {}); } catch (e) { throw new Error(`${e.message}.${planHint(e)}`); }
+  const T = v.totals; const usd = x => (Number.isFinite(x) ? `$${n(Math.round(x))}` : 'no figure');
+  const text = `${who.slice(0, 4)}…${who.slice(-4)}${seen ? ' (behind the oldest trade read above)' : ''}: "${v.verdict.headline}" · ${n(T.holdings)} holding(s), ${usd(T.valueUsd)} by Coingecko's count, ${n(T.priced)} with a price · ${T.exitUsd === null ? 'no holding whose way out can be judged' : `its pools could pay about ${usd(T.exitUsd)} of ${usd(T.exitOfUsd)}`} · ${v.read.pnl ? `PnL over ${n(v.pnl.tokens)} token(s)` : 'PnL NOT read'} · ${v.read.trades ? `${n(v.activity.swaps)} swap(s)` : 'swaps NOT read'}, ${v.read.transfers ? `${n(v.activity.in)} in and ${n(v.activity.out)} out by transfer` : 'transfers NOT read'} in ${LW.WALLET_RULES.days} days`;
+  const warns = [...v.gaps];
+  if (T.read && !v.holdings.some(h => h.type === 'native')) warns.push('No native-coin row came back (token_type "native"): either this wallet holds no SOL, or Coingecko does not send the native coin here and a wallet\'s SOL is left out of its reading.');
+  if (T.read && !T.priced) warns.push('Not one of its holdings came with a price: if this wallet holds anything that trades, a balance\'s price is not where the reference page puts it.');
+  let same = '';
+  if (seen && v.read.trades) {
+    /* the swap as the wallet's side tells it: in the reading's own list, or (a wallet with more swaps than the list shows) asked for by its token */
+    let side = ''; const row = v.activity.rows.find(a => a.kind === 'swap' && a.tx === seen.tx); if (row) side = row.got.mint === mint ? 'buy' : row.gave.mint === mint ? 'sell' : 'other';
+    if (!row) { const more = await CG.walletTrades(who, { token: mint, perPage: 100 }).catch(() => null); const t = more?.trades.find(x => x.tx === seen.tx); if (t) side = t.gotMint === mint ? 'buy' : t.gaveMint === mint ? 'sell' : 'other'; }
+    if (!side) warns.push(`The token's own trades show this wallet in ${seen.tx.slice(0, 8)}… (${when(seen.at)} UTC) and the wallet's trades do not hold that swap: the wallet trades endpoint is behind, or it is not reading this network as its reference page says. Run the doctor again.`);
+    else if (side !== seen.side) return { fail: `${text}. The swap ${seen.tx.slice(0, 8)}… is a ${seen.side} of the token in the token's own trades, and the wallet's trades name its sides another way (from_token_address is not what the wallet gave): the wallet reading would say bought where it sold.` };
+    else same = ` · the swap the token's own trades show (${seen.tx.slice(0, 8)}…) is in the wallet's trades, on the same side`;
+  }
+  return warns.length ? { warn: `${text}${same}. ${warns.join(' ')}` } : `${text}${same}`;
+});
 
 // ---- Watch: the rounds' read, and (when asked) one real push
 await check('watch', async () => { const m = await CG.tokensMulti([mint, ...(young ? [young.mint] : [])], { ttlMs: 0 }); return `a round reads ${m.tokens.size} watched token(s) in one request · Watch is ${W.watchOn() ? 'on' : 'OFF (SOLANA_WATCH=0)'}, push ${W.pushOn() ? 'through Expo' : 'OFF (WATCH_PUSH=0)'}, a round every ${W.watchStatus().everyS} s`; });

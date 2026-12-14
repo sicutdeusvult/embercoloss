@@ -3,11 +3,13 @@
 // Solana RPC and (when there is a key for it) Pyth through the SAME code the server runs (solana/coingecko.mjs, solana/parity.mjs),
 // so a field Coingecko names differently than the code expects shows up here as a FAIL with the field's name, not on the page as a
 // missing number. It also walks the movers: Coingecko's megafilter for coins on the desk's categories, with what came back held against
-// what was asked for. Nothing is bought, built or signed; about thirty-five requests to Coingecko.
+// what was asked for; and a wallet: the three wallet endpoints the desk reads (what it holds, what it made, its swaps), on the wallet
+// behind a trade the desk shows for the token picked, so that swap must be in the wallet's own trades, on the same side. Nothing is bought, built or signed;
+// about forty requests to Coingecko.
 //
 //   npm run parity:doctor                     the checks, in words
 //   npm run parity:doctor -- --asset TSLAx    the per-token checks on another token (default: the deepest buyable one on the board)
-//   npm run parity:doctor -- --wallet <addr>  also read a wallet's tokenized stocks (the Analyst plan's wallet endpoint)
+//   npm run parity:doctor -- --wallet <addr>  read this wallet's tokenized stocks in place of a trader's (the wallet endpoints are the Analyst plan's)
 //   npm run parity:doctor -- --json           the report as one JSON document
 //
 // The key comes from the environment or from .env (COINGECKO_API_KEY). It is never printed: not in a line, not in an error, not in
@@ -34,7 +36,7 @@ if (!cfg.configured) { if (asJson) console.log(JSON.stringify({ ok: false, repor
 if (!/(^|\.)coingecko\.com$/i.test(new URL(cfg.base).host)) note('WARN', 'key', `COINGECKO_API_BASE points at ${new URL(cfg.base).host}, not at Coingecko: this run checks that host, and the page will say "test fixtures"`);
 
 await check('ping', async () => { const r = await CG.ping(); return `Coingecko answers: "${r.said}"`; });
-const plan = await check('plan', async () => { if (cfg.plan === 'demo') return { skip: 'a Demo key has no usage endpoint (10,000 calls a month, about 30 a minute). The desk keeps itself small on it: 30 tokens, slower refreshes, a small pool census, no sampling. The venues of a share and the wallet view need a paid plan.' }; const k = await CG.keyUsage(); const analyst = /analyst|lite|pro|enterprise/i.test(k.plan); const text = `${k.plan || 'unknown plan'} · ${n(k.rateLimitPerMinute)} requests a minute · ${n(k.remainingThisMonth)} of ${n(k.monthlyCredit)} calls left this month`; return analyst ? { text, data: k } : { warn: `${text}. The wallet view (My stocks) needs the Analyst plan or above; the rest of the desk works on any paid plan.`, data: k }; });
+const plan = await check('plan', async () => { if (cfg.plan === 'demo') return { skip: 'a Demo key has no usage endpoint (10,000 calls a month, about 30 a minute). The desk keeps itself small on it: 30 tokens, slower refreshes, a small pool census, no sampling. The venues of a share and the wallet view need a paid plan.' }; const k = await CG.keyUsage(); const analyst = /analyst|lite|pro|enterprise/i.test(k.plan); const text = `${k.plan || 'unknown plan'} · ${n(k.rateLimitPerMinute)} requests a minute · ${n(k.remainingThisMonth)} of ${n(k.monthlyCredit)} calls left this month`; return analyst ? { text, data: k } : { warn: `${text}. The Wallets view needs the Analyst plan or above; the rest of the desk works on any paid plan.`, data: k }; });
 
 await check('directory', async () => { const d = await P.directory({ force: true }); const a = d.assets; const scaled = a.filter(x => x.scaled).length; const priced = a.filter(x => x.ref).length; if (d.stale) return { warn: `served from the copy on disk (${d.error}): ${a.length} tokens`, data: d }; return { text: `${a.length} tokens from ${new URL(pcfg.stocksUrl).host} · ${priced} with the share's price · ${scaled} with a share multiplier (Scaled UI Amount)`, data: { tokens: a.length, priced, scaled } }; });
 
@@ -100,8 +102,8 @@ if (board) {
       const text = `${n(list.length)} categories at Coingecko · the movers read ${want.map(id => `${id}${by.has(id) ? ` ("${by.get(id)}")` : ''}`).join(', ')}`;
       return gone.length ? { fail: `${text}. Coingecko lists no category with the id ${gone.map(g => `"${g}"`).join(', ')}: set PARITY_MOVERS_CATEGORIES to ids from its list (those with "stock" in the name: ${list.filter(c => /stock/i.test(c.name)).slice(0, 8).map(c => c.id).join(', ') || 'none found'})` } : text; });
     await check('movers', async () => {
-      const v = await P.movers({}); if (!v.available) return { fail: `${v.code}: ${v.reason}` }; const all = [...v.up.rows, ...v.down.rows]; const top = v.up.rows[0], low = v.down.rows[0]; const line = r => `${r.symbol} ${r.movePct > 0 ? '+' : ''}${r.movePct}%${r.desk ? ` (gap ${C.bpsText(r.desk.premiumBps)})` : ' (not on the desk)'}`;
-      const text = `${v.up.total ?? `${v.up.rows.length}+`} rose and ${v.down.total ?? `${v.down.rows.length}+`} fell over 24 hours among the tokenized stocks on Solana that traded $10,000 or more${top ? ` · the biggest rise ${line(top)}` : ''}${low ? ` · the biggest fall ${line(low)}` : ''} · ${v.counts.onDesk} of the ${all.length} movers listed are on the desk`;
+      const v = await P.movers({}); if (!v.available) return { fail: `${v.code}: ${v.reason}` }; const all = [...v.up.rows, ...v.down.rows]; const top = v.up.rows[0], low = v.down.rows[0]; const held = all.filter(r => r.desk?.then && r.desk.shareMovePct === null).length; const line = r => `${r.symbol} ${r.movePct > 0 ? '+' : ''}${r.movePct}%${r.desk ? ` (gap ${C.bpsText(r.desk.premiumBps)})` : ' (not on the desk)'}`;
+      const text = `${v.up.total ?? `${v.up.rows.length}+`} rose and ${v.down.total ?? `${v.down.rows.length}+`} fell over 24 hours among the tokenized stocks on Solana that traded $10,000 or more${top ? ` · the biggest rise ${line(top)}` : ''}${low ? ` · the biggest fall ${line(low)}` : ''} · ${v.counts.onDesk} of the ${all.length} movers read are on the desk${held ? ` · ${held} share move${held === 1 ? '' : 's'} left out (the desk's record and the token's own move do not agree, as across a split)` : ''}`;
       // what came back, held against what was asked for: a field the page needs and did not get is a FAIL with its name
       const noMove = all.filter(r => !fin(r.movePct)); if (noMove.length) return { fail: `${text}. ${noMove.length} coin(s) came without their change over 24 hours (price_change_percentage_24h_in_currency), ${noMove[0].id} among them: the page cannot order or show them` };
       const wrongSide = [...v.up.rows.filter(r => r.movePct <= 0), ...v.down.rows.filter(r => r.movePct >= 0)]; if (wrongSide.length) return { fail: `${text}. ${wrongSide.length} coin(s) are on the wrong side of zero (${wrongSide[0].symbol} ${wrongSide[0].movePct}%): price_change_percentage_min/max with its duration is not read as the reference page says` };
@@ -110,8 +112,29 @@ if (board) {
       return warns.length ? { warn: `${text}. ${warns.join('; ')}.`, data: { up: v.up.total, down: v.down.total, counts: v.counts } } : { text, data: { up: v.up.total, down: v.down.total, counts: v.counts } }; });
   }
 }
+// 👛 a wallet: Coingecko's balances, PnL and trades of one address through the code the page runs. With no --wallet, the wallet behind
+// the oldest of the trades the desk shows for the token picked above: that swap is in the pool's own trades, so it must be in the
+// wallet's, on the same side, and that is checked.
 const wallet = opt('--wallet') || String(process.env.SOLANA_PLATFORM_PUBKEY || '').trim();
-await check('wallet', async () => { if (!wallet) return { skip: 'no wallet to read (pass --wallet <address>): the My stocks view uses Coingecko\'s onchain wallet balances, an Analyst-plan endpoint' }; let v; try { v = await P.walletView(wallet); } catch (e) { if (e?.status === 401 || e?.status === 403) return { warn: `Coingecko refuses the wallet endpoint on this key (${e.message}): the My stocks view needs the Analyst plan or above. The rest of the desk does not use it.` }; throw e; } return `${wallet.slice(0, 4)}…${wallet.slice(-4)}: ${v.rows.length} tokenized stock(s), ${usd(v.totals.marketUsd)} in the pools, ${usd(v.totals.parUsd)} at the shares' prices`; });
+await check('wallet', async () => {
+  if (cfg.plan === 'demo') return { skip: 'the wallet view reads Coingecko\'s wallet endpoints (balances, PnL, trades), which a Demo key does not carry' };
+  let who = wallet, last = null;
+  if (!who && board) { try { const want = opt('--asset'); const pick = (want && P.findRow(board.rows, want)) || [...board.rows].filter(r => r.level !== 'avoid').sort((x, y) => y.liquidity.buySideUsd - x.liquidity.buySideUsd)[0] || board.rows[0]; const d = await P.assetDetail(pick.mint); const t = [...(d.trades || [])].filter(x => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(x.wallet || '') && x.tx && (x.side === 'buy' || x.side === 'sell')).sort((x, y) => (x.at ?? 0) - (y.at ?? 0))[0]; if (t) { who = t.wallet; last = { symbol: pick.symbol, mint: pick.mint, tx: t.tx, side: t.side }; } } catch { /* no trader to borrow: the check is skipped below */ } }
+  if (!who) return { skip: 'no wallet to read (pass --wallet <address>): the Wallets view reads Coingecko\'s wallet balances, PnL and trades, Analyst-plan endpoints' };
+  let v; try { v = await P.walletView(who); } catch (e) { if (e?.status === 401 || e?.status === 403) return { warn: `Coingecko refuses the wallet endpoints on this key (${e.message}): the Wallets view needs the Analyst plan or above. The rest of the desk does not use them.` }; throw e; }
+  const T = v.trades; const inRecord = T.rows.filter(t => t.gapBps !== null).length;
+  const text = `${who.slice(0, 4)}…${who.slice(-4)}${last ? ` (behind a trade of ${last.symbol} the desk shows)` : ''}: ${v.rows.length} tokenized stock(s), ${usd(v.totals.marketUsd)} in the pools, ${usd(v.totals.parUsd)} at the shares' prices · ${n(v.wallet.holdings)} token(s) and ${usd(v.wallet.totalUsd)} in all by Coingecko's count · ${v.pnl.read ? `PnL read over ${n(v.pnl.tokens)} token(s)` : 'PnL NOT read'} · ${T.read ? `${T.rows.length + T.more} swap(s) in tokens of the desk in ${T.days} days, ${inRecord} inside the desk's record` : 'trades NOT read'}`;
+  const warns = [...v.gaps, v.wallet.totalUsd === null ? 'Coingecko sent no total value for the wallet.' : ''].filter(Boolean); let same = '';
+  if (last && T.read) {
+    /* the swap as the wallet's side tells it: in the view's own list, or (a wallet with more swaps than the view read) asked for by its token */
+    let side = T.rows.find(t => t.tx === last.tx)?.side || '';
+    if (!side) { const more = await CG.walletTrades(who, { token: last.mint, perPage: 100 }).catch(() => null); const t = more?.trades.find(x => x.tx === last.tx); if (t) side = t.gotMint === last.mint ? 'buy' : t.gaveMint === last.mint ? 'sell' : 'other'; }
+    if (!side) warns.push(`The pool's own trades show this wallet in ${last.tx.slice(0, 8)}… (a ${last.side} of ${last.symbol}) and the wallet's trades do not hold that swap: the wallet trades endpoint is behind, or it is not reading this network as its reference page says. Run the doctor again.`);
+    else if (side !== last.side) return { fail: `${text}. The swap ${last.tx.slice(0, 8)}… is a ${last.side} of ${last.symbol} in the pool's own trades, and the wallet's trades name its sides another way (from_token_address is not what the wallet gave): the Wallets view would say bought where it sold.` };
+    else same = ` · the swap the pool's own trades show (${last.tx.slice(0, 8)}…) is in the wallet's trades, on the same side`;
+  }
+  return warns.length ? { warn: `${text}${same}. ${warns.join(' ')}` } : `${text}${same}`;
+});
 await check('usage', async () => { const u = CG.cgUsage(); let left = ''; try { if (cfg.plan === 'demo') throw new Error('no usage endpoint on Demo'); CG.cgReset(); const k = await CG.keyUsage({ ttlMs: 0 }); left = ` · ${n(k.remainingThisMonth)} calls left this month`; } catch { /* the count above is what matters */ } return `${u.calls} requests to Coingecko in this run (${u.cacheHits} more answered from memory, ${u.errors} failed, ${u.retried} retried)${left}`; });
 await check('env example', async () => { const { existsSync, readFileSync } = await import('node:fs'); const f = new URL('../.env.example', import.meta.url); if (!existsSync(f)) return { warn: 'this checkout has no .env.example. Run `npm run parity:env` and commit the file: a public repository needs one, with names and no values.' }; const t = readFileSync(f, 'utf8'); if (/CG-[A-Za-z0-9]{16,}/.test(t)) return { fail: '.env.example holds what looks like a real Coingecko key. Take it out before the file is committed.' }; return /^\s*#?\s*COINGECKO_API_KEY\s*=/m.test(t) ? '.env.example names COINGECKO_API_KEY and holds no key' : { warn: '.env.example does not name COINGECKO_API_KEY: run `npm run parity:env`.' }; });
 await check('no key', () => { const all = `${lines.join('\n')}\n${JSON.stringify(report)}`; return cfg.key && all.includes(cfg.key) ? { fail: 'the key appears in this report: do not share it, and tell the maintainer which line' } : 'the key is in nothing this script printed'; });

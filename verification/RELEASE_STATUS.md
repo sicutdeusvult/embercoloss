@@ -1,8 +1,68 @@
 # Public-review package: verification status
 
-Source version: `1.39.0-ui.332` with the three unreleased entries at the top of `CHANGELOG_UI.md` (Coingecko's megafilter in Parity and in Lens; the DLMM Pro launch engine; Lens and Watch). This report describes the third public-review package, prepared on 11 December 2026. Its first section is what was run for the third package. The sections after it are the report of the second package (9 December 2026), kept as written: a check that the first section does not name was not repeated for the third package, and the files it covers were not changed by it.
+Source version: `1.39.0-ui.332` with the four unreleased entries at the top of `CHANGELOG_UI.md` (Coingecko's wallet endpoints in Parity and in Lens; Coingecko's megafilter in Parity and in Lens; the DLMM Pro launch engine; Lens and Watch). This report describes the fifth public-review package, prepared on 14 December 2026. Its first section is what was run for the fifth package. The sections after it are the reports of the fourth and the third package (both 11 December 2026) and of the second (9 December 2026), kept as written: a check that the first section does not name was not repeated for the fifth package, and the files it covers were not changed by it.
 
 Everything below was run on the files of the package it describes, on Ubuntu 24.04 (x86-64, 2 cores, 7 GB of memory) with Node 22.23.5 and npm 10.9.9, unless a row says otherwise. Nothing was sent to a blockchain network, no real credential was used, and no repository was written to.
+
+## The fifth package (14 December 2026): Coingecko's wallet endpoints
+
+What changed: both Long Tail entries read a Solana wallet from its address, with nothing connected and nothing signed, through Coingecko's four wallet endpoints (balances, PnL, trades, transfers; the Analyst plan and above; all four cover Solana since 1 December 2026, by Coingecko's changelog). Parity's "My stocks" view, which read a connected wallet's balances, is now "Wallets" (`/parity/wallet/<address>`): any pasted address, its tokenized stocks as shares at the market and at the share's price, what it made on each, and its trades of the last seven days, each held against the desk's own record of the share's price at that moment. Lens has a wallet reading (`GET /api/solana/lens/wallet`, `solana/lens-wallet.mjs`): findings with a source, a verdict, and an estimate of how much of the wallet its pools could pay. The repository still held the third package (commit `8a4822d`) when this was prepared, so the fourth package's 19 files are part of this one. Against that commit: 43 files, 38 changed and five new.
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| `npm run release:check` | PASS, scoped | 735 files as a checkout holds them; the same seven reviewed exceptions |
+| `npm run check:source` | PASS | 2,590 local imports, 389 JS syntax checks, 17 required local graphics and app hooks |
+| `npm run test:offline` | PASS | 107 passed, 0 failed, also in a clean copy with no dependencies installed (the conditions of the workflow's `source` job). The wallet fixture is a helper that imports nothing, so Parity's fixtures still run before `npm ci` |
+| `npm ci` | NOT REPEATED | The dependencies and the lockfile are unchanged |
+| `npm run build` | PASS | `tsc -b` and `vite build` |
+| `npm run check`, simulator fixtures present | PASS | The whole chain from start to finish (27 links) on the final files. Module checks 397; `test:parity` 81 and 9 (it was 76 and 8); Parity smoke 17 checks (15); `test:lens` 45 (37); Lens and Watch smoke 14 checks (12); the wallet smoke 12 checks in headless Chrome, with Playwright supplied from outside the package; the other suites as in the fourth package |
+| The wallet endpoints, by their reference pages' rules | PASS | The fixture answers the four endpoints as the pages read on 14 December 2026 describe them: `networks` required, a balance that could not be resolved sent as raw units, a token with no price sent as null, a trade flagged anomalous left out unless asked for, a window of seven days unless both ends are sent, a cursor. `tests/coingecko.test.mjs`, `tests/parity.test.mjs` (four tests of the view), `tests/lens-wallet.test.mjs` (seven tests) |
+| What an address may cost | PASS | A string that is base58 and not the 32 bytes of a key (an Ethereum address with no 0 in it) is refused before a request and before it counts; a reading is kept and shared among callers at once; the server counts the wallets it reads fresh by the minute and by the UTC day and refuses past either in its own words with the seconds to wait. Over HTTP as well: the third wallet of a server that reads two a minute (Parity smoke), the third of a server that reads two a day (Lens smoke) |
+| A trade against the share | PASS | A buy made 30 basis points over the pool's price, with the pool 10.75 under the share, reads about 19 over from the desk's own sample; trades older than the record show a price and no gap; a figure past half the share's price is left out |
+| The doctors' wallet check | PASS, on fixtures | `parity:doctor` and `lens:doctor`, run as commands against the fixture upstream, read the wallet behind a trade they had just read and found that swap in the wallet's own trades, on the same side; a wallet whose trades do not hold it is a warning in words |
+| Skipped inside the chain | SKIPPED | The PayBox agent smoke and the agent private test, as before |
+| `npm run start:demo` with `npm run test:local` | PASS | 30 checks |
+| `npm run start:fixtures` with `npm run test:fixtures` | PASS | The combined fixture demo; `/api/solana/parity/wallet/<address>` and `/api/solana/lens/wallet?q=<address>` answered on it, labeled as fixtures |
+| The Wallets view in a browser | PASS, scoped | Headless Chrome loaded `/parity/wallet/<address>` on the Parity fixture demo on a desktop in both themes, on a phone and in Chinese, with no page error; `docs/assets/parity-wallet.png` is the desktop capture, of a wallet that is a label and not an address anybody holds. The view's two tables were measured on this package at eighteen widths from 340 to 1,600 pixels with figures as long as a large wallet has them: neither runs past its box in English, and in Chinese the first does by 3 pixels at 340 and scrolls. (At 340 pixels the site's own header runs 16 pixels past the screen on every page, this one included; no file of this change touches it.) The view's states were read as text on the same component: nothing pasted, what is no address, an Ethereum address, an empty wallet, a part that could not be read, the wallets of the minute and of the day spent, a Demo key |
+| The mirror for the Seeker app | PASS | Fourteen files into an empty folder that stood in for the app (three are new in the list), `--check` agreed, the mirrored tests 39 passed and 2 skipped |
+| `npm run test:emergency` | 80 of 81 | Outside the chain; the same review gate as before |
+| Node 24 | PASS, partly | On Node 24.23.0: the Parity smoke (17 checks), the Lens and Watch smoke (14) and `test:lens` 45 passed. `tests/parity.test.mjs` has the one failure there that the earlier packages have as well (a Pyth price read as 156.20000000000002) |
+| GitHub Actions | NOT KNOWN | The workflow has not run on this package |
+| The wallet endpoints with a real key | NOT RUN, with one observation | No live credential was used here. Read from outside on 14 December 2026, the project's own site (then on the fourth package's code) answered a wallet lookup with the key it has, and its meter counted one request to the wallet endpoints: that is the balances endpoint. The PnL, the trades and the transfers have not been called with a real key. `parity:doctor` and `lens:doctor` are that check |
+| The Seeker app | NOT RUN | The app has its own repository; its screen for a wallet is not part of this package |
+
+A wallet's reading costs three requests to the provider on the desk and four for Lens (one or two more for a wallet of over a hundred tokens). A server reads 30 new wallets a minute and 1,000 a day unless set otherwise; `docs/parity.md` and `docs/lens.md` say why, and `.env.example` names the four settings.
+
+# The fourth package (11 December 2026), as reported then
+
+## The fourth package (11 December 2026): three corrections after the megafilter went live
+
+What changed: the third package was published (commit `8a4822d`) and the same code went live on the project's own site with a paid key. Its answers were read from outside on 11 December 2026 (at 15:58 UTC the movers counted 64 tokenized stocks up and 160 down over 24 hours; the screen "Running today" passed 10 coins and listed 9), and three things in them led to this package. A token whose share had been consolidated one for ten showed "share +731%" beside a fall of 14%: the share's move is now counted per token (the share's price times the token's multiplier, which every sample keeps) and is left out when the desk's record and the token's own move disagree. Ten of the forty movers listed were tokens the desk carries: each side is now read on, twenty coins at a time and sixty at the most, until it holds twenty of them, and the view opens on those, each with its place in the order. A screen listed a coin with $30M traded across venues and nothing in a pool on Solana that day: such a coin is now left out and counted. 19 files changed, none added, no dependency added, the lockfile untouched.
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| `npm run release:check` | PASS, scoped | 730 files as a checkout holds them; the same seven reviewed exceptions |
+| `npm run check:source` | PASS | 2,573 local imports, 386 JS syntax checks, 17 required local graphics and app hooks |
+| `npm run test:offline` | PASS | 104 passed, 0 failed, also in a clean copy with no dependencies installed (the conditions of the workflow's `source` job) |
+| `npm ci` | NOT REPEATED | The dependencies and the lockfile are unchanged |
+| `npm run build` | PASS | `tsc -b` and `vite build` |
+| `npm run check`, simulator fixtures present | PASS | The whole chain from start to finish (27 links) on the final files. Module checks 397; `test:parity` 76 and 8 (it was 74 and 8); Parity smoke 15 checks; `test:lens` 37; Lens and Watch smoke 12 checks; the wallet smoke 12 checks in headless Chrome, with Playwright supplied from outside the package; the other suites as in the third package |
+| The new rules | PASS | Their own tests in `tests/parity.test.mjs` and `tests/lens.test.mjs`: a one-for-two split with the mint's multiplier, a one-for-ten consolidation, a bad print of the reference, a sample without a multiplier; a side read to three pages, a side that stops at one, a page that fails after the first; a coin with a pool and no trade in a day |
+| The live answers through the new rules | PASS, scoped | The movers the live site sent at 15:58 UTC were transcribed (twice, and compared) and run through `shareMove`: every share move stays as it was but the consolidated token's, which is left out; with the multiplier of the day before in the sample it would read -16.9% beside the token's -14.2% |
+| Skipped inside the chain | SKIPPED | The PayBox agent smoke and the agent private test, as before |
+| `npm run start:demo` with `npm run test:local` | PASS | 30 checks |
+| `npm run start:fixtures` with `npm run test:fixtures` | PASS | The combined fixture demo |
+| The Movers view in a browser | PASS, scoped | Headless Chrome loaded `/parity/movers` on the Parity fixture demo on a desktop in both themes and on a phone, with no page error; `docs/assets/parity-movers.png` is the new desktop capture. The tables were measured at fourteen widths from 360 to 1,600 pixels with figures as long as the live desk has shown, in both choices of the view: no figure and no symbol is cut (at 360 pixels a table runs 4 pixels past its box and scrolls) |
+| The mirror for the Seeker app | PASS | Eleven files into an empty folder that stood in for the app, `--check` agreed, the mirrored tests 32 passed and 2 skipped |
+| `npm run test:emergency` | 80 of 81 | Outside the chain; the same review gate as before |
+| Node 24 | PASS, partly | On Node 24.23.0: the Parity smoke (15 checks), the Lens and Watch smoke (12) and `test:lens` 37 passed. `tests/parity.test.mjs` has the one failure there that the second and third packages have as well (a Pyth price read as 156.20000000000002) |
+| GitHub Actions | NOT KNOWN | The workflow's page for commit `8a4822d` could not be read while this was prepared, and the workflow has not run on this package |
+| This package with a real key | NOT RUN | No live credential was used here. The third package's code answered on the live site as described above; this package's has not run there yet. `parity:doctor` and `lens:doctor` are that check |
+| The Seeker app | NOT RUN | The app has its own repository; its Screens tab is not part of this package |
+
+A view of the movers now costs two requests to the provider at the least and six at the most, where the third package asked two; `docs/parity.md` says when.
+
+# The third package (11 December 2026), as reported then
 
 ## The third package (11 December 2026): Coingecko's megafilter
 

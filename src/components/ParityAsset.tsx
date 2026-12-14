@@ -11,7 +11,7 @@ import { signBase64, friendlyError } from '../solana/sign'
 import { WalletButton } from '../solana/WalletButton'
 import { Avatar, Skel } from './ui'
 import { Attribution, Flags, Gauge, GapText, LevelTag, SessionPill, FixtureNote } from './Parity'
-import { bpsText, closePath, gapPath, POOL_OUT_LABEL, priceText, spanText, usdShort, windowText, type ParityAsset, type ParityBuy, type ParityOff, type ParityRefusal, type ParityRow, type ParitySession, type ParitySize } from '../lib/parity'
+import { bpsText, closePath, gapPath, POOL_OUT_LABEL, priceText, spanText, usdShort, walletIn, windowText, type ParityAsset, type ParityBuy, type ParityOff, type ParityRefusal, type ParityRow, type ParitySession, type ParitySize } from '../lib/parity'
 
 const CAPS = [-25, 0, 25, 50, 100]; const SESSION_SETS: Array<{ id: string; label: string }> = [{ id: 'regular', label: 'Regular session only' }, { id: 'regular,pre,post', label: 'Also pre-market and after hours' }, { id: 'any', label: 'At any hour' }]
 const capLabel = (c: number) => (c === 0 ? t('par') : bpsText(c))
@@ -127,7 +127,7 @@ export function AssetView({ id }: { id: string }) {
         </Section>
         <Section title={t('The gap, as the desk saw it')}><GapChart points={d.history} /></Section>
         {d.candles ? <Section title={t('The token’s share price, seven days')} note={t('Hourly closes of its busiest pool, divided by today’s multiplier.')}><PriceChart candles={d.candles} /></Section> : null}
-        {d.trades?.length ? <Section title={t('Latest trades in its busiest pool')}><ul className="pty-trades">{d.trades.slice(0, 8).map(x => <li key={x.tx} className={x.side === 'buy' ? 'buy' : 'sell'}><b>{x.side === 'buy' ? t('Bought') : t('Sold')}</b><span>{usdShort(x.usd)}</span><span>{t('at {p} a share', { p: priceText(x.shareUsd) })}</span><a href={`https://solscan.io/tx/${x.tx}`} target="_blank" rel="noreferrer">{when(x.at)}</a></li>)}</ul></Section> : null}
+        {d.trades?.length ? <Section title={t('Latest trades in its busiest pool')}><ul className="pty-trades">{d.trades.slice(0, 8).map(x => <li key={x.tx} className={x.side === 'buy' ? 'buy' : 'sell'}><b>{x.side === 'buy' ? t('Bought') : t('Sold')}</b><span>{usdShort(x.usd)}</span><span>{t('at {p} a share', { p: priceText(x.shareUsd) })}</span>{x.wallet && walletIn(x.wallet) === x.wallet ? <Link className="pty-trader" to={`/parity/wallet/${x.wallet}`} title={t('Read this wallet’s tokenized stocks')}>{short(x.wallet)}</Link> : null}<a href={`https://solscan.io/tx/${x.tx}`} target="_blank" rel="noreferrer">{when(x.at)}</a></li>)}</ul></Section> : null}
         {d.rwa && d.rwa.siblings.length > 1 ? <Section title={t('The same share, other wrappers')} note={t('{n} tokens track {s} according to Coingecko. These are the ones on Solana.', { n: d.rwa.tokens, s: d.rwa.name })}>
           <ul className="pty-sibs">{d.rwa.siblings.map(x => <li key={x.mint} className={x.self ? 'self' : ''}><b>{x.symbol}</b><span>{x.issuer}</span>{x.onBoard ? <><Gauge bps={x.premiumBps} span={span} /><GapText bps={x.premiumBps} />{x.self ? <em>{t('this token')}</em> : <Link to={`/parity/${x.mint}`}>{t('Open')}</Link>}</> : <em>{t('not on the desk: too little trading to carry')}</em>}</li>)}</ul></Section> : null}
         {d.venues?.length ? <Section title={t('Where its wrappers trade, on and off Solana')} note={t('As Coingecko reports each venue: last price, 24h volume, spread and what it costs to move the price 2%. Venues quote different wrappers, so these prices are not adjusted for a multiplier.')}>

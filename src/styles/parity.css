@@ -167,7 +167,30 @@
 .pty-method { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px 40px; align-items: start; }
 .pty-method-text dl { margin: 0; display: grid; gap: 14px; } .pty-method-text dt { font-weight: 650; font-size: 15px; } .pty-method-text dd { margin: 3px 0 0; color: var(--ink2); font-size: 14.5px; line-height: 1.55; max-width: 70ch; }
 .pty-method-live .pty-kv { grid-template-columns: 1fr 1fr; }
-.pty-mine .pty-level { margin-left: 8px; }
+.pty-wallet .pty-table.mine .pty-level { margin-left: 8px; }
+/* 👛 A wallet read against the desk (ParityWallet.tsx): the address is typed or pasted on top, the answer stands under it. Read only. */
+.pty-wallet-head { max-width: 100%; padding: 4px 0 0; } .pty-wallet-head h2 { font: 650 24px/1.2 var(--disp); letter-spacing: -.02em; margin: 0 0 8px; } .pty-wallet-head > p { margin: 0 0 14px; max-width: 86ch; color: var(--ink2); font-size: 15px; line-height: 1.55; }
+.pty-wallet-form { margin: 0 0 18px; } .pty-wallet-form label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.pty-wallet-form > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; } .pty-wallet-form .input { flex: 1 1 320px; min-width: 0; max-width: 620px; font: 500 14.5px/1.2 var(--font); font-variant-numeric: normal; }
+.pty-wallet-form .btn { flex: none; } .pty-wallet-form .pty-quiet { padding: 8px 0 0; }
+.pty-wallet-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--mut); } .pty-wallet-who b { font: 650 17px/1.2 var(--disp); color: var(--ink); letter-spacing: -.01em; } .pty-wallet-who a { color: var(--mut); text-decoration: underline; text-underline-offset: 3px; }
+.pty-wallet .pty-standing { margin-top: 0; } .pty-wallet .pty-standing span:not(:first-child) { color: var(--ink2); font-weight: 400; }
+.pty-wallet-closed { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 12px 0 0; font-size: 14px; color: var(--ink2); } .pty-wallet-closed b { font-weight: 600; color: var(--ink); } .pty-wallet-closed a { color: var(--ink); font-weight: 600; } .pty-wallet-closed i { font-style: normal; }
+.pty-wallet-trades { margin-top: 30px; } .pty-wallet-trades h2 small { margin-left: 10px; font: 400 13px/1 var(--font); color: var(--mut); letter-spacing: 0; }
+.pty-table.trades tbody tr { cursor: default; } .pty-table.trades th[scope=row] { font-weight: 500; white-space: nowrap; } .pty-table.trades th[scope=row] a { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.pty-table.trades .c-what b { font-weight: 650; } .pty-table.trades tr.buy .c-what b { color: var(--under); } .pty-table.trades tr.sell .c-what b { color: var(--over); } .pty-table.trades .c-what a { color: var(--ink); font-weight: 600; }
+.pty-table.mine .c-pnl .pty-move, .pty-wallet-closed .pty-move { font-weight: 650; } .pty-table.mine .c-pnl small.pty-move { font-weight: 500; }
+.pty-quiet-cell { color: var(--quiet); cursor: help; }
+.pty-trades li .pty-trader { margin-left: auto; color: var(--ink2); font-size: 12.5px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; } .pty-trades li .pty-trader + a { margin-left: 0; }
+/* a heading may take two lines here, so that nine columns of figures are not spread by their own titles */
+.pty-table.mine thead th { white-space: normal; line-height: 1.2; vertical-align: bottom; } .pty-table.mine thead th.c-ref, .pty-table.mine thead th.c-depth { max-width: 13ch; }
+/* nine columns ask for 1,180 pixels: the ones a narrower window drops, in the order a reader misses them least (the shares, then the value at par and the depth, then the count of tokens, then the buying price) */
+@media (max-width: 1240px) { .pty-table.mine .c-ref { display: none; } }
+@media (max-width: 1180px) { .pty-table.mine .c-depth, .pty-table.mine .c-vol { display: none; } }
+@media (max-width: 1020px) { .pty-table.mine .c-tok { display: none; } }
+@media (max-width: 700px) { .pty-table.mine .c-buy { display: none; } }
+@media (max-width: 900px) { .pty-table.trades .c-ref { display: none; } }
+@media (max-width: 380px) { .pty-table.trades th[scope=row] small { white-space: normal; max-width: 8ch; } }
 
 .pty-main, .pty-window > *, .pty-method > * { min-width: 0; }
 /* 🧲 the movers: the rises and the falls side by side, every row on the desk's own centre line. The move takes the site's teal and coral
@@ -179,16 +202,24 @@
 .pty-table.movers th, .pty-table.movers td { padding: 9px 10px; } .pty-table.movers tr > :first-child { padding-left: 14px; } .pty-table.movers tr > :last-child { padding-right: 14px; }
 .pty-table.movers .c-gap { min-width: 0; } .pty-table.movers .pty-gauge { width: 56px; margin-right: 8px; }
 /* a mover's second line: the name gives way first, the tag beside it (the issuer, or "not on the desk") always shows */
-.pty-table.movers .pty-tok small { display: flex; align-items: center; max-width: 25ch; overflow: visible; } .pty-table.movers .pty-tok small .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pty-table.movers .pty-tok small i { flex: none; }
+.pty-table.movers .pty-tok small { display: flex; align-items: center; max-width: none; overflow: hidden; } .pty-table.movers .pty-tok small .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pty-table.movers .pty-tok small i { flex: none; }
+/* the token column takes what the figures leave and no more: the name gives way first, then its tag, never the symbol or a figure */
+.pty-table.movers tr > :first-child { width: 100%; max-width: 0; min-width: 164px; overflow: hidden; } .pty-table.movers .pty-tok { display: flex; } .pty-table.movers .pty-tok > span:last-child { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.pty-table.movers .c-gap small { max-width: 23ch; overflow: hidden; text-overflow: ellipsis; }
 .pty-table.movers tbody tr.off { cursor: default; } .pty-table.movers tbody tr.off:hover { background: none; }
+/* a mover's place in Coingecko's order: a quiet numeral ahead of the logo, so a list of the desk's own tokens shows what it skips */
+.pty-rank { flex: none; min-width: 2ch; text-align: right; font: 500 12px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--mut); }
+.pty-linkbtn { appearance: none; border: 0; background: none; padding: 0; margin-left: 6px; font: inherit; font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .pty-linkbtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
 .pty-move { font-weight: 700; } .pty-move.m-up { color: var(--up); } .pty-move.m-down { color: var(--down); } .pty-move.m-flat, .pty-move.m-none { color: var(--mut); font-weight: 500; }
-@media (min-width: 1021px) and (max-width: 1180px) { .pty-table.movers .c-vol { display: none; } }
+@media (min-width: 1021px) and (max-width: 1320px) { .pty-table.movers .c-vol { display: none; } }
+@media (min-width: 1021px) and (max-width: 1110px) { .pty-table.movers .pty-tok small .iss { display: none; } }
 @media (max-width: 1020px) { .pty-movers-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) {
   .pty-table.movers th, .pty-table.movers td { padding: 9px 7px; } .pty-table.movers tr > :first-child { padding-left: 10px; } .pty-table.movers tr > :last-child { padding-right: 10px; }
-  .pty-table.movers .pty-gauge { width: 38px; margin-right: 6px; } .pty-table.movers .pty-tok { gap: 8px; } .pty-table.movers .pty-tok small { max-width: 13ch; }
+  .pty-table.movers .pty-gauge { width: 38px; margin-right: 6px; } .pty-table.movers .pty-tok { gap: 7px; } .pty-table.movers tr > :first-child { min-width: 138px; } .pty-rank { font-size: 11px; } .pty-table.movers .c-gap small { max-width: 15ch; }
   .pty-table.movers .pty-tok small .iss, .pty-table.movers tr.off .pty-tok small .nm { display: none; } .pty-table.movers tr.off .pty-tok small i { margin-left: 0; }
 }
+@media (max-width: 380px) { .pty-table.movers .pty-gauge { display: none; } .pty-table.movers .c-gap small { max-width: 12ch; } }
 @media (max-width: 1020px) { .pty-cols { grid-template-columns: minmax(0, 1fr); } .pty-ticket { position: static; order: -1; } .pty-window, .pty-method { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .pty-table .c-ref, .pty-table .c-depth, .pty-table .c-vol { display: none; } .pty-table th, .pty-table td { padding: 9px 10px; } .pty-table .c-gap { min-width: 0; } .pty-gauge { width: 54px; margin-right: 7px; } .pty-tok small { max-width: 15ch; } .pty-why { display: none !important; }
@@ -199,7 +230,10 @@
   .pty-flags li { grid-template-columns: minmax(0, 1fr); } .pty-flags b { white-space: normal; }
   .pty-kv { grid-template-columns: 1fr 1fr; } .pty-trades li, .pty-sibs li { font-size: 13.5px; gap: 4px 10px; }
 }
-@media (max-width: 560px) { .pty-table .c-share { display: none; } .pty-table.pools th:nth-child(4), .pty-table.pools td:nth-child(4), .pty-table.mine th:nth-child(4), .pty-table.mine td:nth-child(4) { display: none; } .pty-gauge { width: 64px; } }
+@media (max-width: 560px) { .pty-table .c-share { display: none; } .pty-table.pools th:nth-child(4), .pty-table.pools td:nth-child(4) { display: none; } .pty-gauge { width: 64px; }
+  .pty-table.mine .c-tok, .pty-table.mine .c-buy, .pty-table.mine .pty-gauge, .pty-table.trades .c-gap small { display: none; } .pty-table.mine th, .pty-table.mine td, .pty-table.trades th, .pty-table.trades td { padding: 9px 7px; } .pty-table.mine .pty-tok small { max-width: 9ch; }
+  .pty-table.mine thead th, .pty-table.trades thead th { white-space: normal; line-height: 1.2; vertical-align: bottom; } .pty-table.mine .c-pnl small { white-space: normal; }
+  .pty-wallet-head h2 { font-size: 21px; } .pty-wallet-form .input { flex-basis: 100%; max-width: none; font-size: 13px; } }
 /* 🪟 The Discount Window outside the Parity page: its picker in the studio and its card on a coin's page. Both sit in the host's own card and
    borrow the desk's axis, so a creator and a holder read the same picture the desk draws. */
 .pty-studio .pty-field select { width: 100%; max-width: 340px; }

@@ -3,7 +3,7 @@
 // charts. Run with `node --experimental-strip-types --test` (npm run test:parity).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bpsText, sideOf, gaugeOf, railLayout, spanText, usdShort, usdRound, priceText, issuersOf, filterRows, gapPath, closePath, windowText, moveText, moveSide, moversPick, categoryText, MOVERS_WINDOW_LABEL, FLAG_LABEL, POOL_OUT_LABEL, SESSION_LABEL, LEVEL_LABEL } from '../src/lib/parity.ts';
+import { bpsText, sideOf, gaugeOf, railLayout, spanText, usdShort, usdRound, priceText, issuersOf, filterRows, gapPath, closePath, windowText, moveText, moveSide, moversPick, categoryText, signedUsd, valueText, qtyText, walletIn, base58Bytes, isEvmAddress, MOVERS_WINDOW_LABEL, FLAG_LABEL, POOL_OUT_LABEL, SESSION_LABEL, LEVEL_LABEL } from '../src/lib/parity.ts';
 
 const row = (symbol, premiumBps, buySideUsd, over = {}) => ({ mint: `${symbol}Mint`, symbol, name: `${symbol} token`, icon: '', issuer: 'xStocks', underlying: symbol.replace(/x$/, ''), underlyingName: `${symbol} Inc`, kind: 'stock', decimals: 8, rwaId: '', price: { rawUsd: 100, shareUsd: 100, basis: 'raw', at: 1 }, multiplier: { value: 1, known: true, source: 'chain', pending: null }, reference: { usd: 100, source: 'x', at: 1, ageS: 5, confBps: null, check: null }, premiumBps, level: 'ok', flags: [], liquidity: { reserveUsd: buySideUsd * 2, buySideUsd, sellSideUsd: buySideUsd, pools: 1, exact: true, feeBps: 4, buy50Usd: buySideUsd / 200, sell50Usd: buySideUsd / 200, spreadBps: 0 }, topPool: null, volume24hUsd: buySideUsd, lastTradeAt: 1, quietS: 5, ...over });
 
@@ -65,4 +65,21 @@ test('the movers: a move in words, which way it went, and a choice the server do
   assert.deepEqual(moversPick({ window: '24h', minVolume: 0 }, offer).minVolume, 0, 'no floor is a choice, not a missing one'); assert.deepEqual(moversPick({}, { windows: ['7d'], volumes: [500], categories: [] }), { window: '7d', minVolume: 500, category: '' });
   assert.deepEqual([usdRound(10_000), usdRound(100_000), usdRound(1_000_000), usdRound(2_500_000), usdRound(0), usdRound(750), usdRound(3e9), usdRound(null)], ['$10K', '$100K', '$1M', '$2.5M', '$0', '$750', '$3B', '–'], 'a floor reads as a round amount');
   assert.deepEqual([categoryText('xstocks-ecosystem'), categoryText('tokenized-stock'), categoryText(''), categoryText('a_b')], ['Xstocks ecosystem', 'Tokenized stock', '', 'A b']);
+});
+
+test('a wallet: the address in whatever was pasted, and its figures as the tables print them', () => {
+  const A = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', B = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+  // an address, an address with spaces around it, a link to a wallet's page, a Solana Pay request: the address; where a link names two, the last
+  assert.deepEqual([A, `  ${A}  `, `https://solscan.io/account/${A}`, `https://solscan.io/account/${A}?cluster=mainnet#transfers`, `https://example.com/t/${B}/holder/${A}`, `solana:${A}?amount=1`].map(walletIn), [A, A, A, A, A, A]);
+  assert.deepEqual(['not a wallet', '', null, undefined, 'https://solscan.io/account/', `${A}x`, `${A.slice(0, 20)} ${A.slice(20)}`, 'Wallet0'.padEnd(44, '1')].map(walletIn), ['', '', '', '', '', '', '', ''], 'nothing is guessed out of a string that holds no address');
+  // base58 of the right length is not yet an address: it has to be the 32 bytes of a key. An Ethereum address with no 0 in it is 41 base58 characters
+  assert.deepEqual([`0x${'a'.repeat(40)}`, `x${'a'.repeat(40)}`, 'z'.repeat(44), 'z'.repeat(32), 'JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFH'].map(walletIn), ['', '', '', '', '']); assert.equal(walletIn(`https://x.test/${A}/${'z'.repeat(44)}`), A, 'and a string that is none does not hide the one beside it');
+  assert.deepEqual([A, '11111111111111111111111111111111', 'JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFG', 'JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFH', `x${'a'.repeat(40)}`, '0x12', '', '2'].map(base58Bytes), [32, 32, 32, 33, 31, -1, 0, 1], 'the largest 32-byte key and the one after it');
+  assert.deepEqual([`0x${'ab'.repeat(20)}`, ` 0x${'AB'.repeat(20)} `, `0x${'ab'.repeat(19)}`, A, '', null].map(isEvmAddress), [true, true, false, false, false, false], 'so the page can say what was pasted in place of "no address"');
+  // a gain or a loss: its sign in front, a real minus, cents below $10,000 and round above; what prints as zero carries no sign
+  assert.deepEqual([17.6, -45, 0, 1234.5, 9999.99, 10_000, -12_345.67, 1_250_000, -3.2e9, 0.004, -0.004, null, NaN, undefined].map(signedUsd), ['+$17.60', '−$45.00', '$0.00', '+$1,234.50', '+$9,999.99', '+$10.0K', '−$12.3K', '+$1.25M', '−$3.20B', '$0.00', '$0.00', '–', '–', '–']);
+  // a value: to the cent until it would not fit a column, round from $100,000
+  assert.deepEqual([0.000123, 1.5, 163.42, 99_999.5, 100_000, 2_540_000, -150_000, null].map(valueText), ['$0.000123', '$1.50', '$163.42', '$99,999.50', '$100K', '$2.54M', '−$150K', '–']);
+  // an amount of tokens: every digit that matters for a small one, round for a large one
+  assert.deepEqual([0.00001234, 0.5, 4, 12.3456789, 1234.5678, 99_999.123, 100_000, 2_500_000, 3.2e9, -1500, null, NaN].map(qtyText), ['0.00001234', '0.5', '4', '12.345679', '1,234.57', '99,999.12', '100.0K', '2.50M', '3.20B', '−1,500', '–', '–']);
 });

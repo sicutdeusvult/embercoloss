@@ -1,7 +1,8 @@
 // 🔎🔔 Lens and Watch smoke: starts a throwaway DEMO server whose Coingecko is the TEST FIXTURES of tests/helpers (hand-written answers
 // in Coingecko's shapes on a loopback port; nothing here is market data) and walks both features over HTTP as the Seeker app does:
 // a token read from an address, a link, a pool and a name; the verdicts; who got in first; an Ember coin beside Ember's own record; the
-// screener (Coingecko's megafilter held to Solana: a screen on offer, bounds of one's own, what is not a filter); a sign-in, a
+// screener (Coingecko's megafilter held to Solana: a screen on offer, bounds of one's own, what is not a filter); a wallet read from an
+// address and from a link (Coingecko's four wallet endpoints: what it holds, the way out, what it made, what it did); a sign-in, a
 // watchlist, a market that moves, the alert and its push; and a second server without a key, which must read nothing.
 // No network, no RPC, no wallet. Part of `npm run check`.
 //   node scripts/lens-smoke.mjs                    run and exit
@@ -16,7 +17,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanEnvironment } from './demo-env.mjs';
 import { startUpstream } from '../tests/helpers/lens-upstream.mjs';
-import { MINTS, POOLS, KEY, addr } from '../tests/helpers/lens-fixtures.mjs';
+import { MINTS, POOLS, KEY, WALLETS, addr } from '../tests/helpers/lens-fixtures.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)); const serve = process.argv.includes('--serve'); const portArg = process.argv.indexOf('--port');
 const freePort = () => new Promise(r => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -74,6 +75,17 @@ try {
   assert.equal((await get('/lens/feed?kind=trending')).body.kind, 'trending', 'the other feeds answer as before');
   pass('the screener: seven screens on offer, one run (three coins pass, two can be read, one is counted as left out), a row opened in Lens, bounds of one\'s own, a category, and a screen that is not one said in words');
 
+  // ---- 👛 a wallet, read: any address, nothing connected (Coingecko's four wallet endpoints)
+  const wal = await get(`/lens/wallet?q=${WALLETS.dev}`); assert.equal(wal.status, 200, wal.text.slice(0, 300)); const wv = wal.body; assert.deepEqual([wv.kind, wv.address, wv.demo, wv.attribution.fixture, wv.scanned.from], ['wallet', WALLETS.dev, true, true, 'an address']);
+  assert.deepEqual(wv.holdings.map(h => h.symbol), ['RUGGY', 'SOL', 'USDC', 'SOLID', 'TRAP', 'NOPRC', '']); assert.deepEqual([wv.totals.valueUsd, wv.totals.priced, wv.totals.unpriced, wv.holdings[0].exit.level, wv.holdings[1].exit.level], [21_367, 5, 2, 'stuck', 'liquid']); assert.ok(wv.totals.exitPct > 70 && wv.totals.exitPct < 74);
+  assert.deepEqual([wv.verdict.level, wv.verdict.headline, wv.pnl.tokens, wv.activity.swaps, wv.came.map(x => x.symbol), wv.gaps], ['warn', '4 things to weigh', 3, 4, ['TRAP'], []]); assert.ok(wv.findings.every(f => f.title && f.text && f.source));
+  const wlink = (await get(`/lens/wallet?q=${encodeURIComponent(`https://solscan.io/account/${WALLETS.dev}`)}`)).body; assert.deepEqual([wlink.cached, wlink.scanned.from, wlink.totals.valueUsd], [true, 'solscan.io', 21_367]);
+  const steady = (await get(`/lens/wallet?q=${WALLETS.steady}`)).body; assert.deepEqual([steady.verdict.level, steady.verdict.headline], ['good', 'What it says it is worth, it could sell']); const nobody = (await get(`/lens/wallet?q=${WALLETS.nobody}`)).body; assert.deepEqual([nobody.verdict.headline, nobody.holdings], ['Nothing to read', []]);
+  const noWallet = await get('/lens/wallet?q=hello'); assert.equal(noWallet.status, 400); assert.equal(noWallet.body.code, 'NOTHING'); assert.match(noWallet.body.error, /No wallet address in that/);
+  const asToken = await lens(WALLETS.steady); assert.equal(asToken.status, 404); assert.equal(asToken.body.readAs, 'wallet'); assert.match(asToken.body.error, /If it is a wallet, it can be read as one/);
+  const wst = (await get('/lens/status')).body.wallets; assert.deepEqual([wst.available, wst.keptSec, wst.perMin, wst.perDay, wst.rules.stuckPct], [true, 60, 30, 1000, 20]); assert.ok(wst.readToday >= 1 && wst.readToday <= 20, 'the wallets this walk read are counted for the day'); assert.ok(!wal.text.includes(KEY));
+  pass('a wallet read from its address and from an explorer link: seven holdings, 72% of it could come out, four things to weigh; one that could sell all of it; one that holds nothing; an address read as a token says where a wallet is read');
+
   // ---- Watch: a wallet signs in (the demo asks for no signature), follows a token, the market moves, the alert is raised and pushed
   const WALLET = addr('watcher'); const ch = (await post('/watch/challenge', { wallet: WALLET })).body; assert.match(ch.message, /wants you to sign in with your Solana account:\n/); assert.ok(ch.message.includes(WALLET)); assert.match(ch.message, /This is free/);
   assert.equal((await post('/watch/list', { session: 'nope' })).status, 401); assert.equal((await post('/watch/session', { wallet: WALLET, message: ch.message, signature: 'AAAA' })).status, 401, 'a signature that is not one');
@@ -99,8 +111,15 @@ try {
 
   // ---- a server without a key reads nothing, and says why
   const S2 = await start({}, await freePort()); const off = await call(S2.base, 'GET', `/api/solana/lens?q=${MINTS.RUGGY}`); assert.equal(off.status, 503); assert.equal(off.body.code, 'NO_KEY'); assert.match(off.body.error, /COINGECKO_API_KEY/); assert.equal(off.body.token, undefined);
-  assert.equal((await call(S2.base, 'GET', '/api/solana/lens/status')).body.live, false); const offScreen = await call(S2.base, 'GET', '/api/solana/lens/feed?kind=screen&preset=small'); assert.equal(offScreen.status, 503); assert.equal(offScreen.body.code, 'NO_KEY'); assert.equal(offScreen.body.rows, undefined); assert.equal((await call(S2.base, 'GET', '/api/solana/lens/screens')).body.available, false); assert.ok(S2.logs.join('').includes('[lens] off: COINGECKO_API_KEY is not set'));
+  assert.equal((await call(S2.base, 'GET', '/api/solana/lens/status')).body.live, false); const offScreen = await call(S2.base, 'GET', '/api/solana/lens/feed?kind=screen&preset=small'); assert.equal(offScreen.status, 503); assert.equal(offScreen.body.code, 'NO_KEY'); assert.equal(offScreen.body.rows, undefined); assert.equal((await call(S2.base, 'GET', '/api/solana/lens/screens')).body.available, false); const offWallet = await call(S2.base, 'GET', `/api/solana/lens/wallet?q=${WALLETS.dev}`); assert.equal(offWallet.status, 503); assert.equal(offWallet.body.code, 'NO_KEY'); assert.equal(offWallet.body.holdings, undefined); assert.ok(S2.logs.join('').includes('[lens] off: COINGECKO_API_KEY is not set'));
   pass('without a key Lens is off: a 503 with the reason, and not one number'); await stopOne(S2.child); /* with --serve only the fixture server stays up */
+
+  // ---- a server that reads two wallets a day: the third is refused in the server's own words (a 429, not "Coingecko could not be read"), and a wallet it holds is still answered
+  const S3 = await start({ ...up.env, COINGECKO_WALLET_DAILY: '2' }, await freePort()); const w3 = a => call(S3.base, 'GET', `/api/solana/lens/wallet?q=${a}`);
+  assert.equal((await w3(WALLETS.dev)).status, 200); assert.equal((await w3(WALLETS.steady)).status, 200); const spent = await w3(WALLETS.nobody);
+  assert.equal(spent.status, 429); assert.equal(spent.body.code, 'WALLET_BUSY'); assert.match(spent.body.error, /^This server reads 2 wallets a day and today's are spent: try again after midnight UTC\.$/); assert.ok(spent.body.retryAfterS >= 1 && spent.body.retryAfterS <= 86_400); assert.equal(spent.body.holdings, undefined);
+  assert.equal((await w3(WALLETS.dev)).body.cached, true); const st3 = (await call(S3.base, 'GET', '/api/solana/lens/status')).body.wallets; assert.deepEqual([st3.perDay, st3.readToday], [2, 2]);
+  pass('a server that reads two wallets a day refuses the third in its own words, and still answers one it holds'); await stopOne(S3.child);
 
   console.log(`\n${n} checks passed.`);
   up.move('RUGGY', { price: 0.00012, usd: [24_000, 24_000] }); /* the market the checks moved, put back for whoever looks next */

@@ -157,7 +157,7 @@
     "test:claims": "node --test tests/dbc-claims.test.mjs",
     "test:parity": "node --test tests/parity-core.test.mjs tests/coingecko.test.mjs tests/parity.test.mjs tests/window.test.mjs tests/parity-doctor.test.mjs && node --experimental-strip-types --test tests/parity-ui.test.mjs",
     "parity:smoke": "node scripts/parity-smoke.mjs",
-    "test:lens": "node --test tests/lens.test.mjs tests/watch.test.mjs tests/lens-doctor.test.mjs",
+    "test:lens": "node --test tests/lens.test.mjs tests/lens-wallet.test.mjs tests/watch.test.mjs tests/lens-doctor.test.mjs",
     "lens:smoke": "node scripts/lens-smoke.mjs",
     "lens:fixtures": "node scripts/lens-smoke.mjs --serve",
     "lens:doctor": "node scripts/lens-doctor.mjs",

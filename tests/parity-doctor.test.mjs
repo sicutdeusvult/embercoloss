@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startUpstream } from './helpers/parity-upstream.mjs';
-import { KEY, UNIVERSE } from './helpers/parity-fixtures.mjs';
+import { KEY, UNIVERSE, TRADER } from './helpers/parity-fixtures.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)); const data = mkdtempSync(join(tmpdir(), 'parity-doctor-')); process.on('exit', () => { try { rmSync(data, { recursive: true, force: true }); } catch {} });
 /** The requests that went to the fake Coingecko (the upstream records paths without their /api/v3 prefix). */
@@ -25,11 +25,13 @@ test('the doctor walks the whole desk on the fixture upstream, warns in words ab
     assert.match(r.out, /6 of 6 tokens counted in full on this first board .* 9 pools read by address in 1 request\(s\) · 0 tokens stand on their deepest pool/);
     assert.match(r.out, /tokens\/multi: 1 pool per token \(composition yes, trade time yes, fee no\) · page of pools: 1 listed \(composition no, trade time no, fee no, trade counts yes\) · pools by address: 1 of 1 \(composition yes, fee yes, trade time no\)/);
     // the movers: the category the desk reads them from is one Coingecko lists, and what the megafilter sent is what was asked for
-    assert.match(r.out, /^  PASS  categories   3 categories at Coingecko · the movers read tokenized-stock \("Tokenized Stock"\)$/m); assert.match(r.out, /^  PASS  movers       3 rose and 3 fell over 24 hours among the tokenized stocks on Solana that traded \$10,000 or more · the biggest rise ANT \+7\.5% \(gap −8\.0 bps\) · the biggest fall TSLAx -3\.8% \(gap \+35 bps\) · 5 of the 6 movers listed are on the desk$/m);
-    assert.match(r.out, /^  WARN  key .*not at Coingecko/m, 'a base that is not Coingecko\'s is said, not hidden'); assert.match(r.out, /^  (WARN|PASS)  quote /m); assert.match(r.out, /^  SKIP  wallet /m); assert.match(r.out, /the module is open for launches/);
+    assert.match(r.out, /^  PASS  categories   3 categories at Coingecko · the movers read tokenized-stock \("Tokenized Stock"\)$/m); assert.match(r.out, /^  PASS  movers       3 rose and 3 fell over 24 hours among the tokenized stocks on Solana that traded \$10,000 or more · the biggest rise ANT \+7\.5% \(gap −8\.0 bps\) · the biggest fall TSLAx -3\.8% \(gap \+35 bps\) · 5 of the 6 movers read are on the desk$/m);
+    assert.match(r.out, /^  WARN  key .*not at Coingecko/m, 'a base that is not Coingecko\'s is said, not hidden'); assert.match(r.out, /^  (WARN|PASS)  quote /m); assert.match(r.out, /the module is open for launches/);
+    // 👛 with no --wallet the doctor reads the wallet behind a trade the desk shows: the swap is in the wallet's own trades, on the same side
+    assert.match(r.out, /^  PASS  wallet\s+\S{4}…\S{4} \(behind a trade of [A-Za-z]+ the desk shows\): 2 tokenized stock\(s\), .* · 4 token\(s\) and \$8,9\d\d in all by Coingecko's count · PnL read over 4 token\(s\) · \d+ swap\(s\) in tokens of the desk in 7 days, \d+ inside the desk's record · the swap the pool's own trades show \(Sig[A-Za-z]+0…\) is in the wallet's trades, on the same side$/m); assert.ok(!r.out.includes(TRADER), 'a wallet is named by its ends, never in full');
     assert.ok(!r.out.includes(KEY) && !r.err.includes(KEY), 'the key is in nothing the doctor printed'); assert.ok(toCoingecko(up).length > 20 && toCoingecko(up).every(c => c.headers['x-cg-pro-api-key'] === KEY && !c.query.includes(KEY)), 'and it travelled in the header only');
     const j = await run(['--json', '--wallet', '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'], up.env); assert.equal(j.code, 0, j.out + j.err); const doc = JSON.parse(j.out); assert.equal(doc.ok, true); assert.equal(doc.fails, 0);
-    assert.equal(doc.report.find(x => x.check === 'wallet').status, 'PASS'); assert.match(doc.report.find(x => x.check === 'wallet').text, /2 tokenized stock\(s\)/); assert.equal(doc.report.find(x => x.check === 'window').status, 'WARN', 'without EMBER_WINDOW the module is closed, and the doctor says so'); assert.ok(!j.out.includes(KEY));
+    assert.equal(doc.report.find(x => x.check === 'wallet').status, 'PASS'); assert.match(doc.report.find(x => x.check === 'wallet').text, /2 tokenized stock\(s\)/); assert.match(doc.report.find(x => x.check === 'wallet').text, /4 token\(s\) and \$8,9\d\d in all by Coingecko's count · PnL read over 4 token\(s\) · 3 swap\(s\) in tokens of the desk in 7 days, 1 inside the desk's record$/, 'the wallet\'s three reads, through the code the page runs'); assert.equal(doc.report.find(x => x.check === 'window').status, 'WARN', 'without EMBER_WINDOW the module is closed, and the doctor says so'); assert.ok(!j.out.includes(KEY));
   } finally { await up.close(); }
 });
 
